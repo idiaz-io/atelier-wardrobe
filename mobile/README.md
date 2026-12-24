@@ -19,3 +19,28 @@ npx expo start
 ```
 
 Scan the QR code with **Expo Go** on iOS/Android, or press `w` for the mobile web preview.
+
+## Building & Uploading to TestFlight (EAS)
+
+The app is configured with Bundle ID `io.idiaz.atelier`, an opaque 1024×1024 ATELIER app icon, `ITSAppUsesNonExemptEncryption: false`, and EAS profiles in `eas.json`.
+
+### Interactive (local machine)
+
+```bash
+cd mobile
+npm install
+npx eas-cli build --platform ios --profile production --auto-submit
+```
+
+### Headless / CI (App Store Connect API Key)
+
+Set `EXPO_TOKEN`, `ASC_API_KEY_P8`, `ASC_API_KEY_ID`, and `ASC_API_KEY_ISSUER_ID`, ensure an iOS App Record exists for `io.idiaz.atelier` in App Store Connect, then run:
+
+```bash
+node scripts/asc-prepare-signing.mjs
+npx eas-cli build --platform ios --profile testflight --non-interactive
+npx eas-cli submit --platform ios --profile testflight --latest --non-interactive
+```
+
+All generated certificates, `.mobileprovision`, `.p8`, and `credentials.json` files live under `credentials/` and are ignored by `.gitignore`.
+

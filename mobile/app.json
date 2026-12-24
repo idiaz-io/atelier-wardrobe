@@ -9,16 +9,22 @@
     "userInterfaceStyle": "light",
     "backgroundColor": "#EAECEB",
     "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
       "backgroundColor": "#EAECEB"
     },
     "ios": {
       "supportsTablet": false,
+      "bundleIdentifier": "io.idiaz.atelier",
+      "buildNumber": "1",
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Allow ATELIER to photograph your full-body model and clothing items.",
         "NSPhotoLibraryUsageDescription": "Allow ATELIER to import clothing and full-body photos from your library."
       }
     },
     "android": {
+      "package": "io.idiaz.atelier",
       "permissions": [
         "android.permission.CAMERA"
       ],
