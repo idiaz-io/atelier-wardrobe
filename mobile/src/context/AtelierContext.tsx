@@ -1,9 +1,26 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as WebBrowser from 'expo-web-browser';
 import { API_BASE_URL } from '../constants/theme';
-import { fetchPublicCatalog } from '../services/api';
+import {
+  authLogin,
+  authLogout,
+  authRedeemCode,
+  authSignup,
+  deleteGarmentInCloud,
+  deleteLookInCloud,
+  fetchMyCloset,
+  fetchPublicCatalog,
+  fetchServerAiStatus,
+  syncFitOverridesToCloud,
+  syncGarmentToCloud,
+  syncLookToCloud,
+  syncModelToCloud,
+  updateGarmentInCloud,
+} from '../services/api';
 import { deleteLocalMediaFile, persistDataUrlToFile } from '../utils/mediaStorage';
 import type {
+  AuthUser,
   CreatorProfile,
   FitAdjust,
   Garment,
@@ -21,6 +38,8 @@ const STORAGE_SAVED_LOOKS = 'atelier_mobile_saved_looks_v1';
 const STORAGE_GEMINI_KEY = 'atelier_mobile_gemini_key_v1';
 const STORAGE_HF_TOKEN = 'atelier_mobile_hf_token_v1';
 const STORAGE_AI_PROVIDER = 'atelier_mobile_ai_provider_v1';
+const STORAGE_AUTH_TOKEN = 'atelier_mobile_auth_token_v1';
+const STORAGE_AUTH_USER = 'atelier_mobile_auth_user_v1';
 
 export const DEFAULT_MOBILE_MODEL: UserModel = {
   id: 'editorial_f',
@@ -65,6 +84,13 @@ interface AtelierContextValue {
   resetOnboarding: () => Promise<void>;
   catalogError: string | null;
   refreshCatalog: () => Promise<void>;
+  serverAiReady: boolean;
+  user: AuthUser | null;
+  authToken: string | null;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
+  signOut: () => Promise<void>;
   model: UserModel;
   saveModel: (m: UserModel) => Promise<void>;
   studioModels: UserModel[];
@@ -99,6 +125,10 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [onboarded, setOnboarded] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [serverAiReady, setServerAiReady] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
   const [model, setModel] = useState<UserModel>(DEFAULT_MOBILE_MODEL);
   const [studioModels, setStudioModels] = useState<UserModel[]>([DEFAULT_MOBILE_MODEL, SECOND_MOBILE_MODEL]);
   const [catalogGarments, setCatalogGarments] = useState<Garment[]>([]);
@@ -112,6 +142,13 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
   const [aiProvider, setAiProviderState] = useState<'huggingface' | 'gemini'>('gemini');
   const [hfToken, setHfTokenState] = useState('');
   const [geminiApiKey, setGeminiApiKeyState] = useState('');
+
+  const authTokenRef = useRef<string | null>(null);
+  authTokenRef.current = authToken;
+  const myGarmentsRef = useRef<Garment[]>([]);
+  myGarmentsRef.current = myGarments;
+  const modelRef = useRef<UserModel>(model);
+  modelRef.current = model;
 
   const setAiProvider = (p: 'huggingface' | 'gemini') => {
     setAiProviderState(p);
@@ -128,10 +165,79 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(STORAGE_GEMINI_KEY, k).catch(() => {});
   };
 
+  const hydrateFromCloudCloset = useCallback(async (token: string, uploadGuestItems = false) => {
+    try {
+      const cloud = await fetchMyCloset(token);
+      setUser(cloud.user);
+      AsyncStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(cloud.user)).catch(() => {});
+
+      // Convert any cloud base64 cutouts/models to local file:// cache for instant rendering
+      const cachedGarments = await Promise.all(
+        cloud.garments.map(async (g) => ({
+          ...g,
+          cutoutUrl: g.cutoutUrl?.startsWith('data:')
+            ? await persistDataUrlToFile(g.cutoutUrl, g.category || 'garment')
+            : g.cutoutUrl,
+        }))
+      );
+
+      let mergedGarments = cachedGarments;
+      if (uploadGuestItems) {
+        const guestItems = myGarmentsRef.current.filter((g) => g.ownerId === 'local');
+        if (guestItems.length > 0) {
+          const uploaded: Garment[] = [];
+          for (const g of guestItems) {
+            try {
+              const saved = await syncGarmentToCloud(token, g);
+              uploaded.push({ ...saved, cutoutUrl: g.cutoutUrl });
+            } catch {
+              // keep local item if upload failed
+              uploaded.push(g);
+            }
+          }
+          mergedGarments = [...uploaded, ...cachedGarments];
+        }
+      }
+
+      setMyGarments(mergedGarments);
+      AsyncStorage.setItem(STORAGE_MY_GARMENTS, JSON.stringify(mergedGarments)).catch(() => {});
+
+      if (cloud.model) {
+        const cachedModelUrl = cloud.model.photoUrl?.startsWith('data:')
+          ? await persistDataUrlToFile(cloud.model.photoUrl, 'model')
+          : cloud.model.photoUrl;
+        const cachedModel = { ...cloud.model, photoUrl: cachedModelUrl };
+        setModel(cachedModel);
+        AsyncStorage.setItem(STORAGE_MY_MODEL, JSON.stringify(cachedModel)).catch(() => {});
+      } else if (uploadGuestItems && modelRef.current.id.startsWith('custom')) {
+        syncModelToCloud(token, modelRef.current).catch(() => {});
+      }
+
+      const cachedLooks = await Promise.all(
+        cloud.savedLooks.map(async (l) => ({
+          ...l,
+          aiRenderUrl: l.aiRenderUrl?.startsWith('data:')
+            ? await persistDataUrlToFile(l.aiRenderUrl, 'look')
+            : l.aiRenderUrl,
+        }))
+      );
+      setSavedLooks(cachedLooks);
+      AsyncStorage.setItem(STORAGE_SAVED_LOOKS, JSON.stringify(cachedLooks)).catch(() => {});
+
+      if (cloud.fitOverrides && Object.keys(cloud.fitOverrides).length > 0) {
+        setFitOverrides(cloud.fitOverrides);
+        AsyncStorage.setItem(STORAGE_FIT_OVERRIDES, JSON.stringify(cloud.fitOverrides)).catch(() => {});
+      }
+    } catch {
+      // keep local cache if offline
+    }
+  }, []);
+
   const loadCatalog = useCallback(async (seedDefaultOutfit = false) => {
     try {
       setCatalogError(null);
-      const boot = await fetchPublicCatalog();
+      const [boot, aiStatus] = await Promise.all([fetchPublicCatalog(), fetchServerAiStatus()]);
+      setServerAiReady(aiStatus.serverGeminiConfigured);
       setCatalogGarments(boot.garments);
       setProfiles(boot.profiles);
       setLooks(boot.looks);
@@ -155,6 +261,7 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      let restoredToken: string | null = null;
       try {
         const [
           flag,
@@ -165,6 +272,8 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
           savedGemini,
           savedHf,
           savedProvider,
+          savedToken,
+          savedUserRaw,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_ONBOARDED),
           AsyncStorage.getItem(STORAGE_MY_MODEL),
@@ -174,6 +283,8 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem(STORAGE_GEMINI_KEY),
           AsyncStorage.getItem(STORAGE_HF_TOKEN),
           AsyncStorage.getItem(STORAGE_AI_PROVIDER),
+          AsyncStorage.getItem(STORAGE_AUTH_TOKEN),
+          AsyncStorage.getItem(STORAGE_AUTH_USER),
         ]);
         if (flag === '1') setOnboarded(true);
         if (savedFitsRaw) setFitOverrides(JSON.parse(savedFitsRaw));
@@ -183,8 +294,14 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
         if (savedProvider === 'huggingface' || savedProvider === 'gemini') {
           setAiProviderState(savedProvider);
         }
+        if (savedToken) {
+          restoredToken = savedToken;
+          setAuthToken(savedToken);
+        }
+        if (savedUserRaw) {
+          setUser(JSON.parse(savedUserRaw));
+        }
 
-        // Load & transparently migrate legacy base64 model photo to local file:// storage
         if (savedModelRaw) {
           const parsedModel: UserModel = JSON.parse(savedModelRaw);
           if (parsedModel.photoUrl?.startsWith('data:')) {
@@ -197,7 +314,6 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // Load & transparently migrate legacy base64 garment cutouts to local file:// storage
         if (savedGarmentsRaw) {
           const parsedGarments: Garment[] = JSON.parse(savedGarmentsRaw);
           let didMigrate = false;
@@ -220,10 +336,67 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
         // ignore storage errors
       }
 
-      await loadCatalog(true);
+      await Promise.all([
+        loadCatalog(true),
+        restoredToken ? hydrateFromCloudCloset(restoredToken, false) : Promise.resolve(),
+      ]);
       setReady(true);
     })();
-  }, [loadCatalog]);
+  }, [loadCatalog, hydrateFromCloudCloset]);
+
+  const applyNewSession = async (session: { token: string; user: AuthUser }) => {
+    setAuthToken(session.token);
+    setUser(session.user);
+    await Promise.all([
+      AsyncStorage.setItem(STORAGE_AUTH_TOKEN, session.token),
+      AsyncStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(session.user)),
+    ]).catch(() => {});
+    await hydrateFromCloudCloset(session.token, true);
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    const session = await authLogin({ email, password });
+    await applyNewSession(session);
+  };
+
+  const signUpWithEmail = async (email: string, password: string, displayName?: string) => {
+    const session = await authSignup({ email, password, displayName });
+    await applyNewSession(session);
+  };
+
+  const signInWithGoogle = async () => {
+    const redirectUri = 'atelier://auth';
+    const result = await WebBrowser.openAuthSessionAsync(`${API_BASE_URL}/mobile-auth`, redirectUri);
+    if (result.type !== 'success' || !result.url) {
+      throw new Error('Google sign-in was cancelled.');
+    }
+    const parsed = new URL(result.url);
+    const code = parsed.searchParams.get('code');
+    if (!code) {
+      throw new Error('Missing sign-in code from Google.');
+    }
+    const session = await authRedeemCode(code);
+    await applyNewSession(session);
+  };
+
+  const signOut = async () => {
+    const tok = authTokenRef.current;
+    if (tok) authLogout(tok).catch(() => {});
+    setAuthToken(null);
+    setUser(null);
+    setMyGarments([]);
+    setSavedLooks([]);
+    setFitOverrides({});
+    setModel(DEFAULT_MOBILE_MODEL);
+    await Promise.all([
+      AsyncStorage.removeItem(STORAGE_AUTH_TOKEN),
+      AsyncStorage.removeItem(STORAGE_AUTH_USER),
+      AsyncStorage.removeItem(STORAGE_MY_GARMENTS),
+      AsyncStorage.removeItem(STORAGE_MY_MODEL),
+      AsyncStorage.removeItem(STORAGE_SAVED_LOOKS),
+      AsyncStorage.removeItem(STORAGE_FIT_OVERRIDES),
+    ]).catch(() => {});
+  };
 
   const garments = useMemo(() => {
     const seen = new Set<string>();
@@ -256,13 +429,24 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
       return stored;
     });
     await AsyncStorage.setItem(STORAGE_MY_MODEL, JSON.stringify(stored)).catch(() => {});
+    if (authTokenRef.current) {
+      syncModelToCloud(authTokenRef.current, stored).catch(() => {});
+    }
   };
 
   const addGarment = async (g: Garment) => {
     const cutoutUrl = g.cutoutUrl?.startsWith('data:')
       ? await persistDataUrlToFile(g.cutoutUrl, g.category || 'garment')
       : g.cutoutUrl;
-    const stored: Garment = { ...g, cutoutUrl };
+    let stored: Garment = { ...g, cutoutUrl };
+    if (authTokenRef.current) {
+      try {
+        const cloudSaved = await syncGarmentToCloud(authTokenRef.current, stored);
+        stored = { ...cloudSaved, cutoutUrl };
+      } catch {
+        // keep locally even if offline
+      }
+    }
     setMyGarments((prev) => {
       const next = [stored, ...prev];
       AsyncStorage.setItem(STORAGE_MY_GARMENTS, JSON.stringify(next)).catch(() => {});
@@ -274,12 +458,21 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
   const addGarments = async (items: Garment[]) => {
     if (!items.length) return;
     const storedItems = await Promise.all(
-      items.map(async (g) => ({
-        ...g,
-        cutoutUrl: g.cutoutUrl?.startsWith('data:')
+      items.map(async (g) => {
+        const cutoutUrl = g.cutoutUrl?.startsWith('data:')
           ? await persistDataUrlToFile(g.cutoutUrl, g.category || 'garment')
-          : g.cutoutUrl,
-      }))
+          : g.cutoutUrl;
+        let stored: Garment = { ...g, cutoutUrl };
+        if (authTokenRef.current) {
+          try {
+            const cloudSaved = await syncGarmentToCloud(authTokenRef.current, stored);
+            stored = { ...cloudSaved, cutoutUrl };
+          } catch {
+            // keep locally
+          }
+        }
+        return stored;
+      })
     );
     setMyGarments((prev) => {
       const next = [...storedItems, ...prev];
@@ -319,6 +512,9 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
     }
+    if (authTokenRef.current) {
+      updateGarmentInCloud(authTokenRef.current, id, patch).catch(() => {});
+    }
   };
 
   const removeGarment = async (id: string) => {
@@ -336,6 +532,9 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
       }
       return next;
     });
+    if (authTokenRef.current) {
+      deleteGarmentInCloud(authTokenRef.current, id).catch(() => {});
+    }
   };
 
   const saveLook = async (input: {
@@ -347,7 +546,7 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
     const persistedRender = input.aiRenderUrl?.startsWith('data:')
       ? await persistDataUrlToFile(input.aiRenderUrl, 'look')
       : input.aiRenderUrl;
-    const look: SavedLook = {
+    let look: SavedLook = {
       id: `look_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title: input.title,
       createdAt: Date.now(),
@@ -355,6 +554,17 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
       aiRenderUrl: persistedRender,
       modelPhotoUrl: input.modelPhotoUrl,
     };
+    if (authTokenRef.current) {
+      try {
+        const cloudLook = await syncLookToCloud(authTokenRef.current, {
+          ...input,
+          aiRenderUrl: persistedRender,
+        });
+        look = { ...cloudLook, aiRenderUrl: persistedRender || cloudLook.aiRenderUrl };
+      } catch {
+        // keep locally
+      }
+    }
     setSavedLooks((prev) => {
       const next = [look, ...prev].slice(0, 40);
       AsyncStorage.setItem(STORAGE_SAVED_LOOKS, JSON.stringify(next)).catch(() => {});
@@ -371,6 +581,9 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
       AsyncStorage.setItem(STORAGE_SAVED_LOOKS, JSON.stringify(next)).catch(() => {});
       return next;
     });
+    if (authTokenRef.current) {
+      deleteLookInCloud(authTokenRef.current, id).catch(() => {});
+    }
   };
 
   const setSlot = (cat: GarmentCategory, g: Garment | null) => {
@@ -426,6 +639,9 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
     setFitOverrides((prev) => {
       const updated = { ...prev, [garmentId]: next };
       AsyncStorage.setItem(STORAGE_FIT_OVERRIDES, JSON.stringify(updated)).catch(() => {});
+      if (authTokenRef.current) {
+        syncFitOverridesToCloud(authTokenRef.current, updated).catch(() => {});
+      }
       return updated;
     });
   };
@@ -439,6 +655,13 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
         resetOnboarding,
         catalogError,
         refreshCatalog: () => loadCatalog(false),
+        serverAiReady,
+        user,
+        authToken,
+        signInWithEmail,
+        signUpWithEmail,
+        signInWithGoogle,
+        signOut,
         model,
         saveModel,
         studioModels,

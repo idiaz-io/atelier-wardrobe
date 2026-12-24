@@ -9,15 +9,33 @@ import { processGarmentImage, processGarmentBuffer, processModelImage, validateM
 import {
   composeOutfits,
   geminiAnalyzeGarment,
+  geminiCreateStudioModel,
   geminiCutoutGarment,
+  geminiDetectGarments,
+  geminiDetectModelLandmarks,
   geminiValidateModelPhoto,
   runVirtualTryOn,
 } from './lib/aiEngine.js';
 import {
   initStorage,
   getStorageInfo,
+  getPublicFirebaseConfig,
   seedShowcaseIfEmpty,
   verifyFirebaseBearer,
+  verifyAuthUser,
+  revokeSessionToken,
+  signUpWithEmailPassword,
+  signInWithEmailPassword,
+  createMobileAuthCodeFromFirebaseToken,
+  redeemMobileAuthCode,
+  getUserCloset,
+  saveUserModelDoc,
+  saveUserGarmentDoc,
+  updateUserGarmentDoc,
+  deleteUserGarmentDoc,
+  saveUserLookDoc,
+  deleteUserLookDoc,
+  saveUserPreferencesDoc,
   recordReferralEvent,
   getGarmentById,
   createExtensionToken,
@@ -115,7 +133,20 @@ function parsePriceNumber(val) {
 
 // 1. Health & configuration
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, ...getStorageInfo(), timestamp: Date.now() });
+  res.json({
+    ok: true,
+    ...getStorageInfo(),
+    serverGeminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    timestamp: Date.now(),
+  });
+});
+
+app.get('/api/ai/status', (req, res) => {
+  res.json({
+    ok: true,
+    serverGeminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+    serverHfConfigured: Boolean(process.env.HF_TOKEN),
+  });
 });
 
 app.get('/api/catalog/public', async (req, res) => {
@@ -127,35 +158,297 @@ app.get('/api/catalog/public', async (req, res) => {
   }
 });
 
-// 2. AI Garment Background Removal & Pressing Studio (Nano Banana + Sharp alpha cutout)
+// 1b. Multi-User Authentication (Email/Password + Mobile Google Sign-In Bridge)
+app.post('/api/auth/signup', async (req, res) => {
+  try {
+    const { email, password, displayName } = req.body || {};
+    const session = await signUpWithEmailPassword({ email, password, displayName });
+    res.json({ ok: true, ...session });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message || 'Sign-up failed.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    const session = await signInWithEmailPassword({ email, password });
+    res.json({ ok: true, ...session });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err.message || 'Sign-in failed.' });
+  }
+});
+
+app.post('/api/auth/exchange-firebase', async (req, res) => {
+  try {
+    const { idToken } = req.body || {};
+    if (!idToken) return res.status(400).json({ ok: false, error: 'idToken is required.' });
+    const out = await createMobileAuthCodeFromFirebaseToken(idToken);
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err.message || 'Could not verify Google account.' });
+  }
+});
+
+app.post('/api/auth/redeem-code', async (req, res) => {
+  try {
+    const { code } = req.body || {};
+    if (!code) return res.status(400).json({ ok: false, error: 'code is required.' });
+    const session = await redeemMobileAuthCode(code);
+    res.json({ ok: true, ...session });
+  } catch (err) {
+    res.status(401).json({ ok: false, error: err.message || 'Invalid sign-in code.' });
+  }
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  try {
+    const user = await verifyAuthUser(req);
+    if (!user) return res.status(401).json({ ok: false, error: 'Not authenticated.' });
+    res.json({ ok: true, user });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    await revokeSessionToken(req);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Native iOS/Android Google Sign-In bridge page opened via ASWebAuthenticationSession
+app.get('/mobile-auth', (req, res) => {
+  const fbCfg = getPublicFirebaseConfig();
+  const safeCfgJson = JSON.stringify(fbCfg || {}).replace(/</g, '\\u003c');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ATELIER — Sign in with Google</title>
+  <style>
+    body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#EAECEB;color:#121211;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;padding:24px;box-sizing:border-box}
+    .card{width:100%;max-width:360px;background:rgba(255,255,255,.88);border:1px solid rgba(18,18,17,.08);border-radius:24px;padding:28px;text-align:center}
+    .word{font-size:13px;letter-spacing:4px;font-weight:600;margin-bottom:14px}
+    h1{font-size:22px;font-weight:500;margin:0 0 8px}
+    p{font-size:13.5px;line-height:1.5;color:#565652;margin:0 0 20px}
+    button{width:100%;height:48px;border:0;border-radius:999px;background:#121211;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+    button:disabled{opacity:.5}
+    .err{color:#B34235;font-size:12.5px;margin-top:12px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="word">ATELIER</div>
+    <h1>Sign in with Google</h1>
+    <p id="status">Continue to sync your private closet, studio model, and saved looks.</p>
+    <button id="goBtn">Continue with Google</button>
+    <div id="err" class="err"></div>
+  </div>
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+    const cfg = ${safeCfgJson};
+    const statusEl = document.getElementById('status');
+    const errEl = document.getElementById('err');
+    const btn = document.getElementById('goBtn');
+    const app = initializeApp(cfg);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    async function completeWithUser(user) {
+      statusEl.textContent = 'Returning to ATELIER…';
+      btn.disabled = true;
+      const idToken = await user.getIdToken(true);
+      const r = await fetch('/api/auth/exchange-firebase', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      });
+      const data = await r.json();
+      if (!r.ok || !data.code) throw new Error(data.error || 'Could not complete sign-in.');
+      window.location.replace('atelier://auth?code=' + encodeURIComponent(data.code));
+    }
+
+    getRedirectResult(auth).then((res) => {
+      if (res && res.user) return completeWithUser(res.user);
+    }).catch((e) => {
+      errEl.textContent = e?.message || 'Google sign-in failed.';
+      btn.disabled = false;
+    });
+
+    btn.addEventListener('click', async () => {
+      errEl.textContent = '';
+      btn.disabled = true;
+      statusEl.textContent = 'Opening Google Sign-In…';
+      try {
+        const res = await signInWithPopup(auth, provider);
+        await completeWithUser(res.user);
+      } catch (e) {
+        if (e && /popup-blocked|popup-closed|operation-not-supported/i.test(String(e.code || e.message))) {
+          await signInWithRedirect(auth, provider);
+          return;
+        }
+        errEl.textContent = e?.message || 'Could not sign in with Google.';
+        statusEl.textContent = 'Tap below to try again.';
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>`);
+});
+
+// 1c. Personal Cloud Closet CRUD (Authenticated Per-User)
+async function requireAuthUser(req, res) {
+  const user = await verifyAuthUser(req);
+  if (!user) {
+    res.status(401).json({ ok: false, error: 'Sign in required.' });
+    return null;
+  }
+  return user;
+}
+
+app.get('/api/me/closet', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    const data = await getUserCloset(user.uid);
+    res.json({ ok: true, user, ...data });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/me/model', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    const model = await saveUserModelDoc(user.uid, req.body || {});
+    res.json({ ok: true, model });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/me/garments', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    const garment = await saveUserGarmentDoc(user.uid, req.body || {});
+    res.json({ ok: true, garment });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.patch('/api/me/garments/:id', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    const garment = await updateUserGarmentDoc(user.uid, String(req.params.id || ''), req.body || {});
+    res.json({ ok: true, garment });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/me/garments/:id', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    await deleteUserGarmentDoc(user.uid, String(req.params.id || ''));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/me/looks', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    const look = await saveUserLookDoc(user.uid, req.body || {});
+    res.json({ ok: true, look });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/me/looks/:id', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    await deleteUserLookDoc(user.uid, String(req.params.id || ''));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/me/preferences', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res);
+    if (!user) return;
+    const prefs = await saveUserPreferencesDoc(user.uid, req.body?.fitOverrides || {});
+    res.json({ ok: true, ...prefs });
+  } catch (err) {
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+// 2. AI Multi-Garment Detection & Nano Banana Cutout / Pressing Studio
+app.post('/api/ai/detect-garments', async (req, res) => {
+  try {
+    const { imageBase64 } = req.body || {};
+    if (!imageBase64) return res.status(400).json({ ok: false, error: 'imageBase64 is required' });
+    const geminiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
+    if (!geminiKey) {
+      return res.json({ ok: false, code: 'TOKEN_REQUIRED', items: [] });
+    }
+    const result = await geminiDetectGarments(imageBase64, geminiKey);
+    res.json(result);
+  } catch (err) {
+    console.error('[detect-garments]', err);
+    res.status(500).json({ ok: false, error: err.message || 'Detection failed', items: [] });
+  }
+});
+
 app.post('/api/ai/press-garment', async (req, res) => {
   try {
-    const { imageBase64, alreadyCutout, pressStrength, brightnessBoost, categoryHint, tolerance, skipAiCutout } = req.body || {};
+    const { imageBase64, alreadyCutout, pressStrength, brightnessBoost, categoryHint, tolerance, skipAiCutout, targetItem } = req.body || {};
     if (!imageBase64) return res.status(400).json({ error: 'imageBase64 is required' });
 
     const geminiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
     let workingImage = imageBase64;
     let aiCutoutModel = null;
-    let aiMeta = null;
+    let aiMeta = targetItem?.title ? targetItem : null;
 
     if (geminiKey && !alreadyCutout && !skipAiCutout) {
       const [cutoutRes, metaRes] = await Promise.all([
-        geminiCutoutGarment(imageBase64, geminiKey, categoryHint || '').catch(() => null),
-        geminiAnalyzeGarment(imageBase64, geminiKey).catch(() => null),
+        geminiCutoutGarment(imageBase64, geminiKey, targetItem?.category || categoryHint || '', targetItem || null).catch(() => null),
+        aiMeta ? Promise.resolve(aiMeta) : geminiAnalyzeGarment(imageBase64, geminiKey).catch(() => null),
       ]);
-      aiMeta = metaRes;
+      aiMeta = metaRes || aiMeta;
       if (cutoutRes?.ok && cutoutRes.imageBase64) {
         workingImage = cutoutRes.imageBase64;
         aiCutoutModel = cutoutRes.model;
       }
-    } else if (geminiKey) {
+    } else if (geminiKey && !aiMeta) {
       aiMeta = await geminiAnalyzeGarment(imageBase64, geminiKey).catch(() => null);
     }
 
     const processed = await processGarmentImage({
       imageBase64: workingImage,
       alreadyCutout,
-      pressStrength: aiCutoutModel ? 12 : pressStrength,
+      pressStrength: aiCutoutModel ? 8 : pressStrength,
       brightnessBoost: aiCutoutModel ? 1.0 : brightnessBoost,
       categoryHint: aiMeta?.category || categoryHint,
       tolerance: aiCutoutModel ? 22 : tolerance,
@@ -165,6 +458,10 @@ app.post('/api/ai/press-garment', async (req, res) => {
       ok: true,
       ...processed,
       category: aiMeta?.category || processed.category,
+      dominantColorHex: aiMeta?.colorHex || processed.dominantColorHex,
+      dominantColorName: aiMeta?.colorName || processed.dominantColorName,
+      usedNanoBanana: Boolean(aiCutoutModel),
+      nanoBananaModel: aiCutoutModel,
       aiCutoutModel,
       aiMeta,
     });
@@ -174,7 +471,65 @@ app.post('/api/ai/press-garment', async (req, res) => {
   }
 });
 
-// 3. User Model photo optimization & validation (Gemini Vision + Sharp resolution)
+function mapCutoutLandmarksToStage(lm, cutoutW = 640, cutoutH = 800) {
+  const stageAspect = 0.75;
+  const imgAspect = cutoutW / Math.max(1, cutoutH);
+  if (imgAspect <= stageAspect) return lm;
+  const renderedHFrac = stageAspect / imgAspect;
+  const yOffset = (1 - renderedHFrac) / 2;
+  const mapY = (y) => Number((yOffset + y * renderedHFrac).toFixed(3));
+  return {
+    headTopY: mapY(lm.headTopY),
+    chinY: mapY(lm.chinY),
+    shoulderY: mapY(lm.shoulderY),
+    waistY: mapY(lm.waistY),
+    hipY: mapY(lm.hipY),
+    ankleY: mapY(lm.ankleY),
+    shoulderWidthRatio: Number(lm.shoulderWidthRatio.toFixed(3)),
+    centerX: Number(lm.centerX.toFixed(3)),
+  };
+}
+
+async function buildServerTransparentModelCutout(imageBase64, geminiKey) {
+  const studioRes = await geminiCreateStudioModel(imageBase64, geminiKey);
+  if (!studioRes?.ok || !studioRes.imageBase64) {
+    return { ok: false, message: studioRes?.message || 'Could not generate studio model cutout.' };
+  }
+  const processed = await processGarmentImage({
+    imageBase64: studioRes.imageBase64,
+    alreadyCutout: false,
+    pressStrength: 0,
+    brightnessBoost: 1.0,
+    categoryHint: 'dress',
+    tolerance: 18,
+  });
+  const detected = await geminiDetectModelLandmarks(processed.cutoutUrl, geminiKey).catch(() => null);
+  const clamp01 = (n, min, max, fallback) =>
+    typeof n === 'number' && Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  const lm = detected || {};
+  const baseLandmarks = {
+    headTopY: clamp01(lm.headTopY, 0.02, 0.22, 0.06),
+    chinY: clamp01(lm.chinY, 0.09, 0.30, 0.17),
+    shoulderY: clamp01(lm.shoulderY, 0.14, 0.36, 0.22),
+    waistY: clamp01(lm.waistY, 0.32, 0.58, 0.44),
+    hipY: clamp01(lm.hipY, 0.40, 0.66, 0.54),
+    ankleY: clamp01(lm.ankleY, 0.76, 0.96, 0.90),
+    shoulderWidthRatio: clamp01(lm.shoulderWidthRatio, 0.20, 0.46, 0.31),
+    centerX: clamp01(lm.centerX, 0.38, 0.62, 0.50),
+  };
+  const landmarks = mapCutoutLandmarksToStage(baseLandmarks, processed.width || 640, processed.height || 800);
+  return {
+    ok: true,
+    photoUrl: processed.cutoutUrl,
+    width: processed.width || 640,
+    height: processed.height || 800,
+    byteSize: processed.byteSize || processed.cutoutUrl.length,
+    landmarks,
+    model: studioRes.model,
+  };
+}
+
+// 3. User Model photo optimization, validation & transparent studio model cutout
 app.post('/api/ai/process-model', async (req, res) => {
   try {
     const { imageBase64 } = req.body || {};
@@ -187,9 +542,26 @@ app.post('/api/ai/process-model', async (req, res) => {
   }
 });
 
-app.post('/api/ai/validate-model', async (req, res) => {
+app.post('/api/ai/cutout-model', async (req, res) => {
   try {
     const { imageBase64 } = req.body || {};
+    if (!imageBase64) return res.status(400).json({ ok: false, error: 'imageBase64 is required' });
+    const geminiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
+    if (!geminiKey) {
+      return res.status(400).json({ ok: false, error: 'Server Nano Banana key is not configured.' });
+    }
+    const out = await buildServerTransparentModelCutout(imageBase64, geminiKey);
+    if (!out.ok) return res.status(500).json({ ok: false, error: out.message });
+    res.json(out);
+  } catch (err) {
+    console.error('[cutout-model]', err);
+    res.status(500).json({ ok: false, error: err.message || 'Model cutout failed' });
+  }
+});
+
+app.post('/api/ai/validate-model', async (req, res) => {
+  try {
+    const { imageBase64, autoCutout = true } = req.body || {};
     if (!imageBase64) return res.status(400).json({ ok: false, error: 'imageBase64 is required' });
     const geminiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
 
@@ -210,7 +582,16 @@ app.post('/api/ai/validate-model', async (req, res) => {
       const lightingPassed = Boolean(vision.lightingGood && vision.sharpFocus);
 
       const checks = [
-        resCheck,
+        {
+          id: 'silhouette',
+          label: 'Full-body person (head to toe)',
+          passed: silhouettePassed,
+          detail:
+            vision.silhouetteDetail ||
+            (silhouettePassed
+              ? 'Full person detected from head to shoes'
+              : 'Step back so your full body from head to feet is visible in frame.'),
+        },
         {
           id: 'framing',
           label: 'Standing pose & vertical framing',
@@ -223,16 +604,7 @@ app.post('/api/ai/validate-model', async (req, res) => {
           passed: lightingPassed,
           detail: vision.lightingDetail || (lightingPassed ? 'Clear focus and balanced lighting' : 'Improve room lighting and keep the camera steady.'),
         },
-        {
-          id: 'silhouette',
-          label: 'Full-body person visible (head to toe)',
-          passed: silhouettePassed,
-          detail:
-            vision.silhouetteDetail ||
-            (silhouettePassed
-              ? 'Full person detected from head to shoes'
-              : 'Step back so your full body from head to feet is visible in frame.'),
-        },
+        resCheck,
       ];
 
       const passedCount = checks.filter((c) => c.passed).length;
@@ -252,10 +624,37 @@ app.post('/api/ai/validate-model', async (req, res) => {
         centerX: clamp01(lm.centerX, 0.30, 0.70, sharpResult.processed?.landmarks?.centerX ?? 0.50),
       };
 
+      // Automatically cut the user out into a transparent studio model when a person is detected
+      if (autoCutout && vision.personDetected && geminiKey) {
+        const cutout = await buildServerTransparentModelCutout(imageBase64, geminiKey).catch(() => null);
+        if (cutout?.ok) {
+          return res.json({
+            ok: true,
+            valid,
+            score,
+            usedGemini: true,
+            visionModel: vision.model,
+            cutoutModel: cutout.model,
+            summary: valid
+              ? 'Full-body photo verified & cut out into your studio model — ready for try-on.'
+              : 'Model cutout created — review the framing notes below or retake for best results.',
+            checks,
+            processed: {
+              photoUrl: cutout.photoUrl,
+              width: cutout.width,
+              height: cutout.height,
+              byteSize: cutout.byteSize,
+              landmarks: cutout.landmarks,
+            },
+          });
+        }
+      }
+
       return res.json({
         ok: true,
         valid,
         score,
+        usedGemini: true,
         visionModel: vision.model,
         summary: valid
           ? 'Full-body photo verified by Gemini Vision — ready for virtual try-on.'
@@ -272,10 +671,10 @@ app.post('/api/ai/validate-model', async (req, res) => {
   }
 });
 
-// 4. Optional Photorealistic Virtual Try-On (Free Hugging Face ZeroGPU VTON or Gemini Editorial)
+// 4. Photorealistic Virtual Try-On (Server Nano Banana Gemini or Hugging Face ZeroGPU)
 app.post('/api/ai/try-on', async (req, res) => {
   try {
-    const { provider, modelImageBase64, garments, garmentImages, outfitSummary, preferredModel, hfSpace } = req.body || {};
+    const { provider, modelImageBase64, garments, garmentImages, outfitSummary, wearingInstructions, preferredModel, hfSpace } = req.body || {};
     const geminiApiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
     const hfToken = String(req.headers['x-hf-token'] || process.env.HF_TOKEN || '').trim();
     const result = await runVirtualTryOn({
@@ -284,6 +683,7 @@ app.post('/api/ai/try-on', async (req, res) => {
       garments,
       garmentImages,
       outfitSummary,
+      wearingInstructions,
       geminiApiKey,
       preferredModel,
       hfToken,

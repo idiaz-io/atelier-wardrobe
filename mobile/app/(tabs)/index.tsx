@@ -57,6 +57,8 @@ export default function FittingScreen() {
     deleteSavedLook,
     catalogError,
     refreshCatalog,
+    serverAiReady,
+    authToken,
     aiProvider,
     hfToken,
     geminiApiKey,
@@ -198,14 +200,13 @@ export default function FittingScreen() {
   const handleAiTryOn = async () => {
     const activeList = Object.values(equipped).filter((g): g is Garment => Boolean(g));
     if (!activeList.length) return;
-    if (!geminiApiKey && !hfToken) {
-      setStatusMsg('Add your Gemini API key (Nano Banana) in Discover → AI Setup.');
-      setTimeout(() => router.push('/(tabs)/discover'), 900);
+    if (!serverAiReady && !geminiApiKey && !hfToken) {
+      setStatusMsg('Studio AI is warming up — try again in a moment.');
       return;
     }
-    const useGemini = Boolean(geminiApiKey) && (aiProvider === 'gemini' || !hfToken);
+    const useGemini = serverAiReady || (Boolean(geminiApiKey) && (aiProvider === 'gemini' || !hfToken));
     setAiLoading(true);
-    setStatusMsg(useGemini ? 'Rendering outfit with Nano Banana…' : 'Generating photorealistic try-on…');
+    setStatusMsg('Rendering photorealistic outfit…');
     try {
       const wearingInstructions = buildOutfitTryOnInstructions(activeList.slice(0, 5), equipped, fitOverrides);
       const res = await runVirtualTryOn({
@@ -221,6 +222,8 @@ export default function FittingScreen() {
         wearingInstructions,
         hfToken: hfToken || undefined,
         geminiApiKey: geminiApiKey || undefined,
+        authToken,
+        serverAiReady,
       });
       if (res.ok && res.imageUrl) {
         setAiRenderUrl(res.imageUrl);

@@ -10,7 +10,7 @@ interface GeminiKeyBarProps {
 }
 
 export function GeminiKeyBar({ compact = false }: GeminiKeyBarProps) {
-  const { geminiApiKey, setGeminiApiKey, setAiProvider } = useAtelier();
+  const { geminiApiKey, setGeminiApiKey, setAiProvider, serverAiReady } = useAtelier();
   const [expanded, setExpanded] = useState(!geminiApiKey);
   const [draft, setDraft] = useState(geminiApiKey);
   const [checking, setChecking] = useState(false);
@@ -22,6 +22,11 @@ export function GeminiKeyBar({ compact = false }: GeminiKeyBarProps) {
       setExpanded(false);
     }
   }, [geminiApiKey]);
+
+  // When server-managed Nano Banana is configured on Cloud Run, users never need to enter an API key
+  if (serverAiReady) {
+    return null;
+  }
 
   const hasKey = Boolean(geminiApiKey.trim());
 

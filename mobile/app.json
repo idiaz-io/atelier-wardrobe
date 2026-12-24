@@ -12,7 +12,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "io.idiaz.atelier",
-      "buildNumber": "6",
+      "buildNumber": "7",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Allow ATELIER to photograph your full-body model and clothing items.",
@@ -62,7 +62,8 @@
           "resizeMode": "contain",
           "backgroundColor": "#EAECEB"
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "extra": {
       "router": {

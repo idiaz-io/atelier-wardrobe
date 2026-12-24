@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
+import { AuthCard } from '../src/components/AuthCard';
 import { BrandMark } from '../src/components/BrandMark';
 import { CameraScanner, type CapturedPhotoMeta } from '../src/components/CameraScanner';
 import {
@@ -42,7 +43,11 @@ export default function OnboardingScreen() {
     equipped,
     completeOnboarding,
     geminiApiKey,
+    authToken,
+    serverAiReady,
   } = useAtelier();
+
+  const hasAi = serverAiReady || Boolean(geminiApiKey.trim());
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [busy, setBusy] = useState(false);
@@ -61,12 +66,14 @@ export default function OnboardingScreen() {
 
   const handleModelCapture = async (dataUrl: string, label: string, meta?: CapturedPhotoMeta) => {
     setBusy(true);
-    setBusyLabel(geminiApiKey ? 'Checking full-body framing with Gemini Vision…' : 'Checking photo quality…');
+    setBusyLabel(hasAi ? 'Checking full-body framing & cutting out your model…' : 'Checking photo quality…');
     setNotice('');
     setCapturedModelRaw(dataUrl);
     try {
       const res = await validateModelPhoto(dataUrl, {
         geminiApiKey: geminiApiKey || undefined,
+        authToken,
+        serverAiReady,
         width: meta?.width,
         height: meta?.height,
         onProgress: setBusyLabel,
@@ -93,14 +100,19 @@ export default function OnboardingScreen() {
 
   const handleCleanBackdrop = async () => {
     const source = capturedModelRaw || model.photoUrl;
-    if (!geminiApiKey || !source) return;
+    if (!hasAi || !source) return;
     setBusy(true);
-    setBusyLabel('Cutting you out & building studio model with Nano Banana…');
+    setBusyLabel('Cutting you out & building studio model…');
     try {
-      const res = await cleanModelBackdrop(source, geminiApiKey, setBusyLabel);
+      const res = await cleanModelBackdrop(source, {
+        geminiApiKey: geminiApiKey || undefined,
+        authToken,
+        serverAiReady,
+        onProgress: setBusyLabel,
+      });
       if (res.ok) {
         await saveModel({ ...model, photoUrl: res.photoUrl, landmarks: res.landmarks });
-        setNotice(`Studio model cutout regenerated (${res.model}).`);
+        setNotice(`Studio model cutout regenerated.`);
       } else {
         setNotice(res.message);
       }
@@ -138,6 +150,8 @@ export default function OnboardingScreen() {
       imageBase64: sourceDataUrl,
       pressStrength: 62,
       geminiApiKey: geminiApiKey || undefined,
+      authToken,
+      serverAiReady,
       targetItem: target,
     });
     const cat = (target?.category || res.category || 'outerwear') as GarmentCategory;
@@ -210,9 +224,13 @@ export default function OnboardingScreen() {
     setItemStatuses({});
     setNotice('');
     try {
-      if (geminiApiKey.trim()) {
+      if (hasAi) {
         setBusyLabel('Detecting all garments in photo…');
-        const detection = await detectGarmentsInPhoto(dataUrl, geminiApiKey);
+        const detection = await detectGarmentsInPhoto(dataUrl, {
+          geminiApiKey: geminiApiKey || undefined,
+          authToken,
+          serverAiReady,
+        });
         if (detection.ok) {
           if (detection.items.length === 0) {
             setNotice('No clothing items detected in this photo — try framing the garment clearly.');
@@ -225,21 +243,17 @@ export default function OnboardingScreen() {
             return;
           }
           const sole = detection.items[0];
-          setBusyLabel(`Nano Banana cutting out "${sole.title}"…`);
+          setBusyLabel(`Cutting out "${sole.title}"…`);
           const { piece } = await cutAndAddPiece(dataUrl, sole.title, sole);
-          setNotice(`Nano Banana cut out "${piece.title}" (${piece.category}) and added it to your closet.`);
+          setNotice(`Cut out "${piece.title}" (${piece.category}) and added it to your closet.`);
           return;
         }
       }
 
-      setBusyLabel(geminiApiKey ? 'Nano Banana cutting out & pressing garment…' : 'Removing background & pressing creases…');
-      setNotice(geminiApiKey ? 'Extracting studio cutout with Nano Banana…' : 'Removing background & pressing creases…');
-      const { piece, usedNanoBanana } = await cutAndAddPiece(dataUrl, label);
-      setNotice(
-        usedNanoBanana
-          ? `Nano Banana cut out "${piece.title}" (${piece.category}) and added it to your closet.`
-          : `Added "${piece.title}" to your closet. Connect your Gemini API key above for multi-item detection & Nano Banana cutouts.`
-      );
+      setBusyLabel('Cutting out & pressing garment…');
+      setNotice('Extracting studio cutout…');
+      const { piece } = await cutAndAddPiece(dataUrl, label);
+      setNotice(`Added "${piece.title}" (${piece.category}) to your closet.`);
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Could not clean garment photo.');
     } finally {
@@ -330,6 +344,8 @@ export default function OnboardingScreen() {
               </View>
             </View>
 
+            <AuthCard compact onAuthenticated={() => setStep(2)} />
+
             <Pressable style={styles.primaryBtn} onPress={() => setStep(2)}>
               <Text style={styles.primaryBtnText}>Start Setup</Text>
               <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
@@ -385,7 +401,7 @@ export default function OnboardingScreen() {
                         {validation.valid ? 'Studio model cutout ready' : 'Review detected issues'}
                       </Text>
                       <Text style={styles.checkDetail}>{validation.summary}</Text>
-                      {geminiApiKey ? (
+                      {hasAi ? (
                         <Pressable style={styles.cleanBtn} onPress={handleCleanBackdrop} disabled={busy}>
                           <Ionicons name="sparkles" size={13} color="#FFFFFF" />
                           <Text style={styles.cleanBtnText}>Re-cut Model</Text>

@@ -22,7 +22,8 @@ import type { Garment, GarmentCategory, ModelValidationResult } from '../../src/
 
 export default function ScanScreen() {
   const router = useRouter();
-  const { addGarment, saveModel, model, studioModels, geminiApiKey } = useAtelier();
+  const { addGarment, saveModel, model, studioModels, geminiApiKey, authToken, serverAiReady } = useAtelier();
+  const hasAi = serverAiReady || Boolean(geminiApiKey.trim());
   const [mode, setMode] = useState<'garment' | 'model'>('garment');
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState('');
@@ -45,6 +46,8 @@ export default function ScanScreen() {
       imageBase64: sourceDataUrl,
       pressStrength: 62,
       geminiApiKey: geminiApiKey || undefined,
+      authToken,
+      serverAiReady,
       targetItem: target,
     });
     const cat = (target?.category || res.category || 'outerwear') as GarmentCategory;
@@ -120,10 +123,12 @@ export default function ScanScreen() {
     setItemStatuses({});
     try {
       if (mode === 'model') {
-        setBusyLabel(geminiApiKey ? 'Checking full-body framing with Gemini Vision…' : 'Checking photo quality…');
+        setBusyLabel(hasAi ? 'Checking full-body framing & cutting out your model…' : 'Checking photo quality…');
         setCapturedModelRaw(dataUrl);
         const res = await validateModelPhoto(dataUrl, {
           geminiApiKey: geminiApiKey || undefined,
+          authToken,
+          serverAiReady,
           width: meta?.width,
           height: meta?.height,
           onProgress: setBusyLabel,
@@ -141,9 +146,13 @@ export default function ScanScreen() {
         }
         setStatus(res.summary);
       } else {
-        if (geminiApiKey.trim()) {
+        if (hasAi) {
           setBusyLabel('Detecting all garments in photo…');
-          const detection = await detectGarmentsInPhoto(dataUrl, geminiApiKey);
+          const detection = await detectGarmentsInPhoto(dataUrl, {
+            geminiApiKey: geminiApiKey || undefined,
+            authToken,
+            serverAiReady,
+          });
           if (detection.ok) {
             if (detection.items.length === 0) {
               setStatus('No clothing items detected in this photo — try framing the garment or outfit clearly.');
@@ -155,24 +164,19 @@ export default function ScanScreen() {
               setStatus(`Found ${detection.items.length} garments in this photo — select which ones to add to your closet.`);
               return;
             }
-            // Exactly 1 garment detected — cut it out directly using its detected target details
             const sole = detection.items[0];
-            setBusyLabel(`Nano Banana cutting out "${sole.title}"…`);
+            setBusyLabel(`Cutting out "${sole.title}"…`);
             const { piece } = await cutAndAddSingleItem(dataUrl, sole.title, sole);
             setRecentGarments([piece]);
-            setStatus(`Nano Banana cut out "${piece.title}" (${piece.category}) — ready to wear in Fitting.`);
+            setStatus(`Cut out "${piece.title}" (${piece.category}) — ready to wear in Fitting.`);
             return;
           }
         }
 
-        setBusyLabel(geminiApiKey ? 'Nano Banana cutting out & pressing garment…' : 'Cutting out & pressing…');
-        const { piece, usedNanoBanana } = await cutAndAddSingleItem(dataUrl, label);
+        setBusyLabel('Cutting out & pressing garment…');
+        const { piece } = await cutAndAddSingleItem(dataUrl, label);
         setRecentGarments([piece]);
-        setStatus(
-          usedNanoBanana
-            ? `Nano Banana cut out "${piece.title}" (${piece.category}) — ready to wear in Fitting.`
-            : `Pressed "${piece.title}". Connect your Gemini API key above for multi-item detection & Nano Banana cutouts.`
-        );
+        setStatus(`Added "${piece.title}" (${piece.category}) — ready to wear in Fitting.`);
       }
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Processing failed — try again.');
@@ -184,14 +188,19 @@ export default function ScanScreen() {
 
   const handleCleanBackdrop = async () => {
     const source = capturedModelRaw || model.photoUrl;
-    if (!geminiApiKey || !source) return;
+    if (!hasAi || !source) return;
     setBusy(true);
-    setBusyLabel('Cutting you out & building studio model with Nano Banana…');
+    setBusyLabel('Cutting you out & building studio model…');
     try {
-      const res = await cleanModelBackdrop(source, geminiApiKey, setBusyLabel);
+      const res = await cleanModelBackdrop(source, {
+        geminiApiKey: geminiApiKey || undefined,
+        authToken,
+        serverAiReady,
+        onProgress: setBusyLabel,
+      });
       if (res.ok) {
         await saveModel({ ...model, photoUrl: res.photoUrl, landmarks: res.landmarks });
-        setStatus(`Studio model cutout regenerated (${res.model}) — ready in Fitting.`);
+        setStatus('Studio model cutout regenerated — ready in Fitting.');
       } else {
         setStatus(res.message);
       }
@@ -338,7 +347,7 @@ export default function ScanScreen() {
                     {validation.valid ? 'Studio Model Cutout Ready' : 'Needs Adjustment'}
                   </Text>
                   <Text style={styles.previewSub}>{validation.summary}</Text>
-                  {geminiApiKey ? (
+                  {hasAi ? (
                     <Pressable style={styles.cleanBtn} onPress={handleCleanBackdrop} disabled={busy}>
                       <Ionicons name="sparkles" size={13} color="#FFFFFF" />
                       <Text style={styles.goBtnText}>Re-cut Model</Text>

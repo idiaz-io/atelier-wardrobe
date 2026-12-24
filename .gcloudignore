@@ -25,7 +25,7 @@ coverage/
 *.d.ts
 *.tsbuildinfo
 .atelier-tos-pending.txt
-data/
+/data/
 mobile/
 mobile
 idiaz-io/

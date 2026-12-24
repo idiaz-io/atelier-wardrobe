@@ -93,6 +93,14 @@ export interface Lookbook {
   garmentIds: string[];
 }
 
+export interface AuthUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL?: string;
+  handle?: string;
+}
+
 export interface SavedLook {
   id: string;
   title: string;

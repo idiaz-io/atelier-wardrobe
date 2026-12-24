@@ -5,11 +5,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { AuthCard } from '../../src/components/AuthCard';
 import { GeminiKeyBar } from '../../src/components/GeminiKeyBar';
 import { useAtelier } from '../../src/context/AtelierContext';
 import { COLORS, RADII } from '../../src/constants/theme';
@@ -21,20 +21,21 @@ export default function DiscoverScreen() {
     garments,
     applyLookIds,
     looks,
-    aiProvider,
-    setAiProvider,
-    hfToken,
-    setHfToken,
-    geminiApiKey,
-    setGeminiApiKey,
+    serverAiReady,
     resetOnboarding,
   } = useAtelier();
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.eyebrow}>COMMUNITY CLOSETS</Text>
+        <Text style={styles.eyebrow}>ACCOUNT &amp; COMMUNITY</Text>
         <Text style={styles.title}>Discover</Text>
+
+        <AuthCard />
+
+        {!serverAiReady && <GeminiKeyBar />}
+
+        <Text style={[styles.eyebrow, { marginTop: 6 }]}>COMMUNITY CLOSETS</Text>
 
         {profiles.map((p) => {
           const pieces = garments.filter((g) => g.creatorHandle === p.handle).slice(0, 3);
@@ -89,40 +90,7 @@ export default function DiscoverScreen() {
           </View>
         )}
 
-        <View style={styles.settingsBox}>
-          <Text style={styles.eyebrow}>AI ENGINE · SAVED ON DEVICE</Text>
-          <View style={styles.providerRow}>
-            <Pressable
-              style={[styles.pill, aiProvider === 'gemini' && styles.pillActive]}
-              onPress={() => setAiProvider('gemini')}
-            >
-              <Text style={[styles.pillText, aiProvider === 'gemini' && styles.pillTextActive]}>
-                Gemini (Nano Banana)
-              </Text>
-            </Pressable>
-            <Pressable
-              style={[styles.pill, aiProvider === 'huggingface' && styles.pillActive]}
-              onPress={() => setAiProvider('huggingface')}
-            >
-              <Text style={[styles.pillText, aiProvider === 'huggingface' && styles.pillTextActive]}>
-                Hugging Face (FLUX)
-              </Text>
-            </Pressable>
-          </View>
-
-          <GeminiKeyBar />
-
-          {aiProvider === 'huggingface' && (
-            <TextInput
-              style={styles.input}
-              placeholder="Hugging Face read token (hf_…)"
-              placeholderTextColor={COLORS.inkMuted}
-              secureTextEntry
-              value={hfToken}
-              onChangeText={setHfToken}
-            />
-          )}
-
+        <View style={styles.footerBox}>
           <Pressable
             style={styles.replayBtn}
             onPress={async () => {
@@ -169,32 +137,9 @@ const styles = StyleSheet.create({
   },
   lookTitle: { fontSize: 15, fontWeight: '500', color: COLORS.ink },
   lookSub: { fontSize: 12, color: COLORS.inkMuted, marginTop: 2 },
-  settingsBox: {
-    backgroundColor: 'rgba(255,255,255,0.68)',
-    borderRadius: RADII.lg,
-    padding: 16,
-    gap: 12,
-    marginTop: 6,
-  },
-  providerRow: { flexDirection: 'row', gap: 8 },
-  pill: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: RADII.pill,
-    backgroundColor: 'rgba(18,18,17,0.06)',
-  },
-  pillActive: { backgroundColor: COLORS.ink },
-  pillText: { fontSize: 12, fontWeight: '500', color: COLORS.inkSecondary },
-  pillTextActive: { color: '#FFFFFF' },
-  input: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: RADII.sm,
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
-    color: COLORS.ink,
+  footerBox: {
+    alignItems: 'center',
+    paddingTop: 6,
   },
   replayBtn: { alignItems: 'center', paddingVertical: 8 },
   replayText: { fontSize: 12.5, fontWeight: '500', color: COLORS.inkSecondary, textDecorationLine: 'underline' },
