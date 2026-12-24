@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { ExternalLink, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Garment, GarmentCategory } from '../types';
 
@@ -14,7 +15,7 @@ interface WardrobeViewProps {
 
 const CATS: Array<{ id: GarmentCategory | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
-  { id: 'outerwear', label: 'Coats & Jackets' },
+  { id: 'outerwear', label: 'Outerwear' },
   { id: 'top', label: 'Tops' },
   { id: 'bottom', label: 'Bottoms' },
   { id: 'footwear', label: 'Shoes' },
@@ -22,15 +23,13 @@ const CATS: Array<{ id: GarmentCategory | 'all'; label: string }> = [
   { id: 'accessory', label: 'Bags' },
 ];
 
-const CAT_LABELS: Record<GarmentCategory, string> = {
-  outerwear: 'Coat / Jacket',
-  top: 'Top',
-  bottom: 'Bottom',
-  dress: 'Dress',
-  footwear: 'Shoes',
-  headwear: 'Hat',
-  accessory: 'Bag / Accent',
-};
+const RAIL_GROUPS: Array<{ id: string; title: string; cats: GarmentCategory[] }> = [
+  { id: 'outerwear', title: 'Outerwear', cats: ['outerwear'] },
+  { id: 'tops', title: 'Tops & Knits', cats: ['top', 'dress'] },
+  { id: 'bottoms', title: 'Trousers & Skirts', cats: ['bottom'] },
+  { id: 'footwear', title: 'Footwear', cats: ['footwear'] },
+  { id: 'acc', title: 'Hats & Bags', cats: ['headwear', 'accessory'] },
+];
 
 export function WardrobeView({
   myGarments,
@@ -80,66 +79,94 @@ export function WardrobeView({
 
   const isOwner = (g: Garment) => Boolean(currentUserId && g.ownerId === currentUserId);
 
+  const renderTile = (g: Garment, idx: number) => (
+    <motion.div
+      key={g.id}
+      className="float-garment-tile"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: Math.min(idx * 0.03, 0.25), ease: [0.22, 1, 0.36, 1] }}
+      onClick={() => {
+        setShowOriginal(false);
+        setSelected(g);
+      }}
+    >
+      <div className="float-garment-art">
+        <img src={g.cutoutUrl} alt={g.title} loading="lazy" />
+        <button
+          type="button"
+          className="float-wear-pill"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTryOn(g);
+          }}
+        >
+          Wear
+        </button>
+      </div>
+      <div className="float-garment-caption">
+        <span className="float-garment-title">{g.title}</span>
+        <span className="float-garment-sub">
+          <span className="color-dot" style={{ background: g.colorHex }} />
+          {g.colorName}
+        </span>
+      </div>
+    </motion.div>
+  );
+
+  const showRails = filterCat === 'all' && colorFilter === 'All' && !queryText.trim();
+
   return (
     <section>
-      <div className="studio-intro">
+      <div className="closet-header">
         <div>
-          <span className="eyebrow">My Closet</span>
-          <h1 className="editorial-h1">Your wardrobe, pressed &amp; ready to mix.</h1>
-          <p>
-            Upload everyday phone photos from your bed or closet. ATELIER removes clutter, smooths creases, and saves
-            where each item was bought so everything stays easy to browse and wear.
-          </p>
+          <span className="eyebrow">My Closet · {combined.length} Pieces</span>
+          <h1 className="editorial-h1">Floating archive.</h1>
         </div>
         <button id="btn-wardrobe-add" type="button" className="btn btn-primary" onClick={onAddGarment}>
-          <Plus size={14} />
-          Add &amp; Clean Clothes
+          <Plus size={14} /> Scan Clothes
         </button>
       </div>
 
-      {/* Onboarding Banner when personal uploads are empty */}
       {myGarments.length === 0 && (
-        <div className="closet-onboarding-banner">
-          <div className="closet-onboarding-pair" aria-hidden="true">
-            <img src="/assets/studio/sample_wrinkled_jacket.jpg" alt="Original jacket photo" className="raw" />
-            <span style={{ fontSize: 13, color: 'var(--accent-camel)' }}>→</span>
-            <img src="/assets/cutouts/garment_olive_chore.webp" alt="Pressed jacket cutout" className="clean" />
-          </div>
-          <div>
-            <span className="eyebrow" style={{ fontSize: 9.5 }}>Start Your Own Closet</span>
-            <div style={{ fontSize: 15, fontWeight: 500, marginTop: 2, color: 'var(--ink-primary)' }}>
-              Right now you are browsing the starter archive.
+        <div className="closet-onboarding-strip">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div className="closet-onboarding-pair" aria-hidden="true">
+              <img src="/assets/studio/sample_wrinkled_jacket.jpg" alt="" className="raw" />
+              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>→</span>
+              <img src="/assets/cutouts/garment_olive_chore.webp" alt="" className="clean" />
             </div>
-            <div style={{ fontSize: 13, color: 'var(--ink-secondary)', marginTop: 2 }}>
-              Upload a photo of anything in your room and see it cleaned, pressed, and added to your personal closet in seconds.
+            <div>
+              <div style={{ fontSize: 13.5, fontWeight: 500 }}>Showing the starter edit</div>
+              <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                Snap a piece from your room and it appears right here, pressed and ready to wear.
+              </div>
             </div>
           </div>
           <button type="button" className="btn btn-primary btn-sm" onClick={onAddGarment}>
-            Upload Your First Piece
+            Upload First Piece
           </button>
         </div>
       )}
 
-      {/* Scope Tabs */}
       {(myGarments.length > 0 || wishlistCount > 0) && (
         <div className="scope-tabs" role="tablist" aria-label="Closet scope">
           <button type="button" role="tab" aria-selected={scope === 'all'} className={`scope-tab${scope === 'all' ? ' active' : ''}`} onClick={() => setScope('all')}>
-            All Pieces ({combined.length})
+            All ({combined.length})
           </button>
           <button type="button" role="tab" aria-selected={scope === 'mine'} className={`scope-tab${scope === 'mine' ? ' active' : ''}`} onClick={() => setScope('mine')}>
-            My Uploads ({myGarments.length})
+            Mine ({myGarments.length})
           </button>
           <button type="button" role="tab" aria-selected={scope === 'wishlist'} className={`scope-tab${scope === 'wishlist' ? ' active' : ''}`} onClick={() => setScope('wishlist')}>
             Wishlist ({wishlistCount})
           </button>
           <button type="button" role="tab" aria-selected={scope === 'archive'} className={`scope-tab${scope === 'archive' ? ' active' : ''}`} onClick={() => setScope('archive')}>
-            Starter Archive
+            Starter Edit
           </button>
         </div>
       )}
 
-      {/* Category Pills + Search */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 14 }}>
+      <div className="closet-controls">
         <div className="pill-row">
           {CATS.map((c) => (
             <button
@@ -154,18 +181,16 @@ export function WardrobeView({
         </div>
 
         <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-          <Search size={14} style={{ position: 'absolute', left: 10, color: 'var(--ink-muted)' }} />
+          <Search size={13} style={{ position: 'absolute', left: 12, color: 'var(--ink-muted)' }} />
           <input
             className="search-input"
-            style={{ paddingLeft: 32 }}
-            placeholder="Search brand, item, or color…"
+            placeholder="Search closet…"
             value={queryText}
             onChange={(e) => setQueryText(e.target.value)}
           />
         </div>
       </div>
 
-      {/* Visual Color Swatch Filter Row */}
       {colorOptions.length > 1 && (
         <div className="color-filter-row" aria-label="Filter by color">
           <button
@@ -173,7 +198,7 @@ export function WardrobeView({
             className={`color-swatch-btn${colorFilter === 'All' ? ' active' : ''}`}
             onClick={() => setColorFilter('All')}
           >
-            All Colors
+            All
           </button>
           {colorOptions.map(([name, hex]) => (
             <button
@@ -191,7 +216,7 @@ export function WardrobeView({
 
       {filtered.length === 0 ? (
         <div className="empty-state">
-          <p style={{ margin: '0 0 12px' }}>No garments match these filters.</p>
+          <p style={{ margin: '0 0 12px' }}>No pieces match those filters.</p>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -202,150 +227,82 @@ export function WardrobeView({
               setQueryText('');
             }}
           >
-            Reset Filters
+            Reset
           </button>
         </div>
+      ) : showRails ? (
+        RAIL_GROUPS.map((group) => {
+          const items = filtered.filter((g) => group.cats.includes(g.category));
+          if (!items.length) return null;
+          return (
+            <div key={group.id} className="closet-rail-section">
+              <div className="closet-rail-head">
+                <h2>{group.title}</h2>
+                <span className="meta-mono">{items.length}</span>
+              </div>
+              <div className="closet-float-grid">{items.map(renderTile)}</div>
+            </div>
+          );
+        })
       ) : (
-        <div className="wardrobe-grid">
-          {filtered.map((g) => (
-            <article key={g.id} className="garment-card">
-              <div
-                className="garment-frame"
-                style={{ cursor: 'pointer' }}
-                onClick={() => {
-                  setShowOriginal(false);
-                  setSelected(g);
-                }}
-              >
-                <img src={g.cutoutUrl} alt={g.title} loading="lazy" />
-                {g.isWishlist && <span className="garment-status-tag">Wishlist</span>}
-                <div className="garment-hover-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    style={{ flex: 1 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onTryOn(g);
-                    }}
-                  >
-                    Try On
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowOriginal(false);
-                      setSelected(g);
-                    }}
-                  >
-                    Details
-                  </button>
-                </div>
-              </div>
-              <div
-                className="garment-meta"
-                style={{ cursor: 'pointer' }}
-                onClick={() => {
-                  setShowOriginal(false);
-                  setSelected(g);
-                }}
-              >
-                <div className="garment-meta-top">
-                  <span className="garment-brand">{g.brand || g.storeName}</span>
-                  <span className="garment-price">{g.priceUsd ? `$${g.priceUsd}` : g.size || ''}</span>
-                </div>
-                <span className="garment-title">{g.title}</span>
-                <div className="garment-sub">
-                  <span>
-                    <span className="color-dot" style={{ background: g.colorHex }} />
-                    {g.colorName}
-                  </span>
-                  <span>{CAT_LABELS[g.category]}</span>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
+        <div className="closet-float-grid">{filtered.map(renderTile)}</div>
       )}
 
-      {/* Detail & Edit Drawer */}
+      {/* Slide-Over Detail Sheet */}
       {selected && (
         <div className="drawer-backdrop" onClick={() => setSelected(null)}>
           <div className="drawer-card" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="eyebrow" style={{ fontSize: 10 }}>
-                {CAT_LABELS[selected.category]} · {selected.season || 'All-Season'}
-              </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="eyebrow">{selected.brand} · {selected.category}</span>
               <button type="button" className="icon-btn" onClick={() => setSelected(null)} aria-label="Close">
                 <X size={15} />
               </button>
             </div>
 
-            <div className="garment-frame" style={{ aspectRatio: '4 / 5' }}>
+            <div className="garment-frame" style={{ aspectRatio: '4 / 5', background: 'var(--bg-stage)' }}>
               <img
                 src={showOriginal && selected.originalUrl ? selected.originalUrl : selected.cutoutUrl}
                 alt={selected.title}
               />
-              {selected.originalUrl && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  style={{ position: 'absolute', bottom: 12, right: 12 }}
-                  onClick={() => setShowOriginal((v) => !v)}
-                >
-                  {showOriginal ? 'Show Pressed' : 'Show Original'}
-                </button>
+            </div>
+
+            {selected.originalUrl && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowOriginal((v) => !v)}
+              >
+                {showOriginal ? 'Show Clean Cutout' : 'Show Original Photo'}
+              </button>
+            )}
+
+            <div>
+              <h2 className="editorial-h2">{selected.title}</h2>
+              <div style={{ fontSize: 13, color: 'var(--ink-secondary)', marginTop: 6, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span><span className="color-dot" style={{ background: selected.colorHex }} /> {selected.colorName}</span>
+                <span>·</span>
+                <span>{selected.season}</span>
+                {selected.size && (
+                  <>
+                    <span>·</span>
+                    <span>Size {selected.size}</span>
+                  </>
+                )}
+              </div>
+              {selected.fitNotes && (
+                <p style={{ fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.6, marginTop: 12 }}>
+                  {selected.fitNotes}
+                </p>
+              )}
+              {(selected.storeName || selected.sourceUrl) && (
+                <div style={{ marginTop: 12, fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                  From <strong>{selected.storeName || 'Personal Closet'}</strong>
+                  {selected.priceUsd ? ` · $${selected.priceUsd}` : ''}
+                </div>
               )}
             </div>
 
-            <div>
-              <div className="meta-mono">{selected.brand || 'Archive Piece'}</div>
-              <h2 className="editorial-h2" style={{ marginTop: 4 }}>{selected.title}</h2>
-              <p style={{ color: 'var(--ink-secondary)', marginTop: 8, fontSize: 13.5, lineHeight: 1.55 }}>
-                {selected.fitNotes}
-              </p>
-            </div>
-
-            <div className="field-grid" style={{ padding: '14px 0', borderTop: '1px solid var(--border-hairline)', borderBottom: '1px solid var(--border-hairline)' }}>
-              <div>
-                <div className="meta-mono">Color</div>
-                <div style={{ marginTop: 4 }}>
-                  <span className="color-dot" style={{ background: selected.colorHex }} />
-                  {selected.colorName}
-                </div>
-              </div>
-              <div>
-                <div className="meta-mono">Size</div>
-                <div style={{ marginTop: 4 }}>{selected.size || '—'}</div>
-              </div>
-              <div>
-                <div className="meta-mono">Price</div>
-                <div style={{ marginTop: 4 }}>{selected.priceUsd ? `$${selected.priceUsd}` : '—'}</div>
-              </div>
-              <div>
-                <div className="meta-mono">Where Bought</div>
-                <div style={{ marginTop: 4 }}>{selected.storeName || 'Personal Closet'}</div>
-              </div>
-            </div>
-
-            {isOwner(selected) && (
-              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>Show in my public closet (enables referral link)</span>
-                <input
-                  type="checkbox"
-                  checked={selected.isPublic}
-                  onChange={async (e) => {
-                    const nextVal = e.target.checked;
-                    await onUpdateGarment(selected.id, { isPublic: nextVal });
-                    setSelected({ ...selected, isPublic: nextVal });
-                  }}
-                />
-              </label>
-            )}
-
-            <div style={{ display: 'flex', gap: 10, marginTop: 'auto' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'auto' }}>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -355,32 +312,42 @@ export function WardrobeView({
                   setSelected(null);
                 }}
               >
-                Try On in Fitting Room
+                Wear in Fitting Room
               </button>
               {selected.sourceUrl && (
-                <a
-                  href={`/r/${encodeURIComponent(selected.id)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn btn-secondary"
-                >
-                  Shop Store <ExternalLink size={13} />
+                <a href={selected.sourceUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
+                  <ExternalLink size={13} /> Store
                 </a>
               )}
-              {isOwner(selected) && (
+            </div>
+
+            {isOwner(selected) && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, borderTop: '1px solid var(--border-hairline)' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={selected.isPublic}
+                    onChange={async (e) => {
+                      const next = e.target.checked;
+                      await onUpdateGarment(selected.id, { isPublic: next });
+                      setSelected({ ...selected, isPublic: next });
+                    }}
+                  />
+                  Share publicly
+                </label>
                 <button
                   type="button"
-                  className="icon-btn"
-                  title="Delete garment"
+                  className="btn-ghost btn-sm"
+                  style={{ color: 'var(--accent-warn)' }}
                   onClick={async () => {
                     await onDeleteGarment(selected.id);
                     setSelected(null);
                   }}
                 >
-                  <Trash2 size={15} />
+                  <Trash2 size={13} /> Delete
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -258,18 +258,13 @@ export async function renderTryOnScene(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const modelImg = await loadImg(model.photoUrl);
-  const edgeFill = modelImg ? sampleCornerColor(modelImg) : '#ECECE7';
+  const stageBg = backdrop === 'alabaster' ? '#F2EFE9' : '#EAECEB';
 
-  // Seamless studio backdrop matching model edge in Studio mode, bright seamless in White mode
-  if (backdrop === 'alabaster') {
-    ctx.fillStyle = edgeFill;
-    ctx.fillRect(0, 0, logicalW, logicalH);
-  } else {
-    ctx.fillStyle = edgeFill;
-    ctx.fillRect(0, 0, logicalW, logicalH);
-  }
+  // Seamless gallery backdrop matching stage surface
+  ctx.fillStyle = stageBg;
+  ctx.fillRect(0, 0, logicalW, logicalH);
 
-  // Base model photo
+  // Base model photo softly feathered into the studio stage (zero rectangular border)
   if (modelImg) {
     ctx.save();
     const mAspect = modelImg.naturalWidth / Math.max(1, modelImg.naturalHeight);
@@ -287,8 +282,42 @@ export async function renderTryOnScene(
       dw = dh * mAspect;
       dx = (logicalW - dw) / 2;
     }
-    ctx.filter = backdrop === 'pure-white' ? 'brightness(1.04) contrast(1.01)' : 'none';
-    ctx.drawImage(modelImg, dx, dy, dw, dh);
+
+    const feather = document.createElement('canvas');
+    feather.width = logicalW;
+    feather.height = logicalH;
+    const fctx = feather.getContext('2d');
+    if (fctx) {
+      // Slightly harmonize bright studio photo edges into cool porcelain stage tone
+      fctx.filter =
+        backdrop === 'pure-white'
+          ? 'brightness(0.99) contrast(1.02) saturate(0.97)'
+          : 'brightness(1.01) contrast(1.01) sepia(0.03)';
+      fctx.drawImage(modelImg, dx, dy, dw, dh);
+      fctx.filter = 'none';
+
+      // Soft horizontal & vertical edge feather masks (~7-10% per border)
+      fctx.globalCompositeOperation = 'destination-in';
+      const hGrad = fctx.createLinearGradient(dx, 0, dx + dw, 0);
+      hGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      hGrad.addColorStop(0.11, 'rgba(0,0,0,1)');
+      hGrad.addColorStop(0.89, 'rgba(0,0,0,1)');
+      hGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      fctx.fillStyle = hGrad;
+      fctx.fillRect(0, 0, logicalW, logicalH);
+
+      const vGrad = fctx.createLinearGradient(0, dy, 0, dy + dh);
+      vGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      vGrad.addColorStop(0.07, 'rgba(0,0,0,1)');
+      vGrad.addColorStop(0.92, 'rgba(0,0,0,1)');
+      vGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      fctx.fillStyle = vGrad;
+      fctx.fillRect(0, 0, logicalW, logicalH);
+
+      ctx.drawImage(feather, 0, 0, logicalW, logicalH);
+    } else {
+      ctx.drawImage(modelImg, dx, dy, dw, dh);
+    }
     ctx.restore();
   }
 

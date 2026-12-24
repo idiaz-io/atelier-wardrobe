@@ -1,0 +1,55 @@
+{
+  "expo": {
+    "name": "ATELIER",
+    "slug": "atelier-wardrobe",
+    "scheme": "atelier",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#EAECEB",
+    "splash": {
+      "backgroundColor": "#EAECEB"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow ATELIER to photograph your full-body model and clothing items.",
+        "NSPhotoLibraryUsageDescription": "Allow ATELIER to import clothing and full-body photos from your library."
+      }
+    },
+    "android": {
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#EAECEB",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow ATELIER to photograph your full-body model and garments."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ATELIER to choose photos from your camera roll."
+        }
+      ],
+      "expo-status-bar"
+    ]
+  }
+}

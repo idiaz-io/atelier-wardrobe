@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { Header } from './components/Header';
-import { HomeView } from './components/HomeView';
-import { BrandMark } from './components/BrandMark';
+import { OnboardingFlow } from './components/OnboardingFlow';
 import { FittingStudioView } from './components/FittingStudioView';
 import { WardrobeView } from './components/WardrobeView';
 import { MarketplaceView } from './components/MarketplaceView';
@@ -42,8 +41,20 @@ import type {
   UserModel,
 } from './types';
 
+const ONBOARD_KEY = 'atelier_onboarded_v2';
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('studio');
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('tab')) return false;
+      return window.localStorage.getItem(ONBOARD_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
   const [user, setUser] = useState<User | null>(null);
   const [authFallbackUrl, setAuthFallbackUrl] = useState<string | null>(null);
 
@@ -53,6 +64,7 @@ export default function App() {
   const [simulatorItems, setSimulatorItems] = useState<SimulatorItem[]>([]);
 
   const [myGarments, setMyGarments] = useState<Garment[]>([]);
+  const [localDraftGarments, setLocalDraftGarments] = useState<Garment[]>([]);
   const [myLooks, setMyLooks] = useState<Lookbook[]>([]);
   const [myModel, setMyModel] = useState<UserModel | null>(null);
   const [myProfile, setMyProfile] = useState<CreatorProfile | null>(null);
@@ -79,10 +91,9 @@ export default function App() {
 
   const showToast = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3400);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
   };
 
-  // Boot public showcase immediately (no login wall)
   useEffect(() => {
     const standalone = ensureLocalhostOrigin();
     if (isEmbeddedIframe()) {
@@ -92,13 +103,13 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab');
     if (
-      tabParam === 'home' ||
       tabParam === 'studio' ||
       tabParam === 'wardrobe' ||
       tabParam === 'marketplace' ||
       tabParam === 'extension'
     ) {
       setActiveTab(tabParam);
+      setShowOnboarding(false);
     }
 
     let publicUnsubs: Array<() => void> = [];
@@ -110,19 +121,14 @@ export default function App() {
         setPublicLooks(boot.looks);
         setSimulatorItems(boot.simulatorItems);
 
-        // Pre-equip an inviting luxury initial look on load
         const gById = (id: string) => boot.garments.find((g) => g.id === id);
         const initEquipped: Partial<Record<GarmentCategory, Garment>> = {};
         const trench = gById('g_trench_camel');
-        const knit = gById('g_knit_cream');
         const trousers = gById('g_trousers_oatmeal');
         const loafers = gById('g_loafers_black');
-        const bag = gById('g_bag_cognac');
         if (trench) initEquipped.outerwear = trench;
-        if (knit) initEquipped.top = knit;
         if (trousers) initEquipped.bottom = trousers;
         if (loafers) initEquipped.footwear = loafers;
-        if (bag) initEquipped.accessory = bag;
         setEquipped(initEquipped);
       } catch (err) {
         console.warn('[bootstrap]', err);
@@ -152,17 +158,22 @@ export default function App() {
 
   const activeModel = myModel || previewModel;
 
+  const combinedMyGarments = useMemo(() => {
+    const ids = new Set(myGarments.map((g) => g.id));
+    return [...myGarments, ...localDraftGarments.filter((g) => !ids.has(g.id))];
+  }, [myGarments, localDraftGarments]);
+
   const studioGarments = useMemo(() => {
     const seen = new Set<string>();
     const merged: Garment[] = [];
-    for (const g of [...myGarments, ...publicGarments]) {
+    for (const g of [...combinedMyGarments, ...publicGarments]) {
       if (!seen.has(g.id)) {
         seen.add(g.id);
         merged.push(g);
       }
     }
     return merged;
-  }, [myGarments, publicGarments]);
+  }, [combinedMyGarments, publicGarments]);
 
   const allLooks = useMemo(() => {
     const seen = new Set<string>();
@@ -172,6 +183,15 @@ export default function App() {
       return true;
     });
   }, [myLooks, publicLooks]);
+
+  const markOnboarded = () => {
+    try {
+      window.localStorage.setItem(ONBOARD_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowOnboarding(false);
+  };
 
   const handleSignIn = async () => {
     try {
@@ -205,6 +225,18 @@ export default function App() {
     });
   };
 
+  const handleSetSlot = (cat: GarmentCategory, g: Garment | null) => {
+    setEquipped((prev) => {
+      const next = { ...prev };
+      if (!g) {
+        delete next[cat];
+      } else {
+        next[cat] = g;
+      }
+      return next;
+    });
+  };
+
   const handleUpdateFit = (garmentId: string, next: FitAdjust) => {
     setFitOverrides((prev) => ({ ...prev, [garmentId]: next }));
   };
@@ -233,23 +265,35 @@ export default function App() {
     try {
       const saved = await saveGarmentToCloset(payload);
       setEquipped((prev) => ({ ...prev, [saved.category]: saved }));
-      showToast(`Saved "${saved.title}" to your wardrobe.`);
+      showToast(`Saved "${saved.title}" to your closet.`);
+      return saved;
     } catch (err) {
       if (isPopupFallbackError(err)) setAuthFallbackUrl(window.location.href);
-      showToast('Sign in with Google to save garments to your personal wardrobe.');
-      throw err;
+      // Allow immediate session preview even before Google Sign-In
+      const localCopy: Garment = {
+        ...payload,
+        id: `local_${Date.now()}`,
+        ownerId: user?.uid || 'guest',
+        isFeatured: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      setLocalDraftGarments((prev) => [localCopy, ...prev]);
+      setEquipped((prev) => ({ ...prev, [localCopy.category]: localCopy }));
+      showToast('Added for this session — sign in to save permanently.');
+      return localCopy;
     }
   };
 
   const handleSaveModel = async (modelData: Omit<UserModel, 'id' | 'ownerId' | 'updatedAt'>) => {
+    setPreviewModel({ ...modelData, id: modelData.templateId || 'custom' });
     try {
       const saved = await saveUserModel(modelData);
       setMyModel(saved);
       showToast('Your fitting model is saved.');
     } catch (err) {
       if (isPopupFallbackError(err)) setAuthFallbackUrl(window.location.href);
-      setPreviewModel({ ...modelData, id: modelData.templateId || 'custom' });
-      showToast('Sign in with Google to persist your personal model.');
+      showToast('Model active for this session — sign in to keep it synced.');
     }
   };
 
@@ -267,10 +311,10 @@ export default function App() {
         modelTemplate: activeModel.templateId || activeModel.id,
         isPublic: false,
       });
-      showToast(`Saved look "${title}".`);
+      showToast(`Saved outfit "${title}".`);
     } catch (err) {
       if (isPopupFallbackError(err)) setAuthFallbackUrl(window.location.href);
-      showToast('Sign in with Google to save looks.');
+      showToast('Sign in with Google to save outfits.');
     }
   };
 
@@ -284,6 +328,11 @@ export default function App() {
   };
 
   const handleDeleteGarment = async (id: string) => {
+    if (id.startsWith('local_')) {
+      setLocalDraftGarments((prev) => prev.filter((g) => g.id !== id));
+      showToast('Removed piece from session closet.');
+      return;
+    }
     try {
       await deleteGarmentFromCloset(id);
       setEquipped((prev) => {
@@ -293,7 +342,7 @@ export default function App() {
         }
         return next;
       });
-      showToast('Removed piece from wardrobe.');
+      showToast('Removed piece from closet.');
     } catch {
       showToast('Unable to remove garment.');
     }
@@ -317,7 +366,7 @@ export default function App() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-page)' }}>
+    <div className={`app-root${activeTab === 'studio' ? ' is-studio' : ''}`}>
       <Header
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -338,25 +387,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="page-shell">
-        {activeTab === 'home' && (
-          <HomeView
-            model={activeModel}
-            garments={studioGarments}
-            profiles={publicProfiles}
-            equipped={equipped}
-            fitOverrides={fitOverrides}
-            onToggleGarment={handleToggleGarment}
-            onNavigate={handleSelectTab}
-            onAddGarment={() => setShowAddModal(true)}
-            onOpenModel={() => setShowModelModal(true)}
-            onTryGarment={(g) => {
-              setEquipped((prev) => ({ ...prev, [g.category]: g }));
-              handleSelectTab('studio');
-            }}
-          />
-        )}
-
+      <main className={`page-shell${activeTab === 'studio' ? ' studio-full' : ''}`}>
         {activeTab === 'studio' && (
           <FittingStudioView
             model={activeModel}
@@ -364,6 +395,7 @@ export default function App() {
             equipped={equipped}
             fitOverrides={fitOverrides}
             onToggleGarment={handleToggleGarment}
+            onSetSlot={handleSetSlot}
             onUpdateFit={handleUpdateFit}
             onClearOutfit={() => setEquipped({})}
             onApplyLookIds={handleApplyLookIds}
@@ -383,9 +415,9 @@ export default function App() {
 
         {activeTab === 'wardrobe' && (
           <WardrobeView
-            myGarments={myGarments}
+            myGarments={combinedMyGarments}
             showcaseGarments={publicGarments}
-            currentUserId={user?.uid || null}
+            currentUserId={user?.uid || 'guest'}
             onAddGarment={() => setShowAddModal(true)}
             onTryOn={(g) => {
               setEquipped((prev) => ({ ...prev, [g.category]: g }));
@@ -403,7 +435,7 @@ export default function App() {
             looks={allLooks}
             myProfile={myProfile}
             myReferrals={myReferrals}
-            myGarments={myGarments}
+            myGarments={combinedMyGarments}
             onTryGarment={(g) => {
               setEquipped((prev) => ({ ...prev, [g.category]: g }));
               handleSelectTab('studio');
@@ -436,60 +468,32 @@ export default function App() {
         )}
       </main>
 
-      <footer className="site-footer">
-        <div className="footer-inner">
-          <div className="footer-grid">
-            <div className="footer-col">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <BrandMark size={26} />
-                <span className="brand-wordmark" style={{ fontSize: 17 }}>ATELIER</span>
-              </div>
-              <p style={{ margin: '6px 0 0', maxWidth: 300, fontSize: 13, lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
-                Your private digital wardrobe and virtual fitting room. Turn casual photos into clean cutouts, preview
-                full outfits on yourself, and shop curated closets.
-              </p>
-            </div>
-
-            <div className="footer-col">
-              <div className="footer-col-title">Explore</div>
-              <button type="button" className="footer-link" onClick={() => handleSelectTab('home')}>Home</button>
-              <button type="button" className="footer-link" onClick={() => handleSelectTab('studio')}>Fitting Room</button>
-              <button type="button" className="footer-link" onClick={() => handleSelectTab('wardrobe')}>My Closet</button>
-              <button type="button" className="footer-link" onClick={() => handleSelectTab('marketplace')}>Shop Closets</button>
-              <button type="button" className="footer-link" onClick={() => handleSelectTab('extension')}>Browser Extension</button>
-            </div>
-
-            <div className="footer-col">
-              <div className="footer-col-title">Quick Actions</div>
-              <button type="button" className="footer-link" onClick={() => setShowAddModal(true)}>Add Clothes</button>
-              <button type="button" className="footer-link" onClick={() => setShowModelModal(true)}>My Personal Photo</button>
-              <button type="button" className="footer-link" onClick={() => setShowSettingsModal(true)}>AI Try-On Settings</button>
-              {user ? (
-                <button type="button" className="footer-link" onClick={handleSignOut}>Sign Out</button>
-              ) : (
-                <button type="button" className="footer-link" onClick={handleSignIn}>Sign In with Google</button>
-              )}
-            </div>
-
-            <div className="footer-col">
-              <div className="footer-col-title">Privacy &amp; Fit</div>
-              <span style={{ fontSize: 13, lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
-                Personal full-body photos remain private to your account. Share only the pieces you choose to publish.
-              </span>
-            </div>
-          </div>
-
-          <div className="footer-bottom">
-            <span>© {new Date().getFullYear()} ATELIER · Private Digital Wardrobe</span>
-            <span>Clean cutouts · Instant outfit pairing · Chrome Extension</span>
-          </div>
-        </div>
-      </footer>
+      {showOnboarding && (
+        <OnboardingFlow
+          garments={studioGarments}
+          geminiApiKey={geminiApiKey}
+          onSaveModel={handleSaveModel}
+          onSaveGarment={handleSaveGarment}
+          onSkip={markOnboarded}
+          onComplete={({ model, addedGarments }) => {
+            if (model) setPreviewModel(model);
+            if (addedGarments.length > 0) {
+              const latest = addedGarments[0];
+              setEquipped((prev) => ({ ...prev, [latest.category]: latest }));
+            }
+            markOnboarded();
+            handleSelectTab('studio');
+          }}
+          onToast={showToast}
+        />
+      )}
 
       {showAddModal && (
         <AddGarmentModal
           onClose={() => setShowAddModal(false)}
-          onSave={handleSaveGarment}
+          onSave={async (payload) => {
+            await handleSaveGarment(payload);
+          }}
           creatorHandle={myProfile?.handle || 'member'}
           geminiApiKey={geminiApiKey}
           onToast={showToast}
@@ -502,6 +506,10 @@ export default function App() {
           onClose={() => setShowModelModal(false)}
           onSaveModel={handleSaveModel}
           onSelectLocalPreview={setPreviewModel}
+          onReplayOnboarding={() => {
+            setShowModelModal(false);
+            setShowOnboarding(true);
+          }}
           onToast={showToast}
         />
       )}
@@ -511,7 +519,7 @@ export default function App() {
           <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <span className="meta-mono">Studio Preferences</span>
+                <span className="eyebrow">Studio Preferences</span>
                 <h2 className="editorial-h2">Editorial AI Enhancement</h2>
               </div>
               <button type="button" className="icon-btn" onClick={() => setShowSettingsModal(false)}>

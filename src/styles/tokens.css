@@ -1,31 +1,108 @@
 :root {
-  --bg-page: #ffffff;
-  --bg-studio: #f9f8f5;
-  --bg-subtle: #f3f1ec;
-  --bg-hover: #ece8e0;
+  /* Designer Studio Porcelain Palette — seamless edge-to-edge gallery tones */
+  --bg-stage: #eaeceb;
+  --bg-stage-warm: #f2efe9;
+  --bg-page: #f4f4f2;
+  --bg-studio: #eceeed;
+  --bg-subtle: #e5e7e6;
+  --bg-surface: #ffffff;
 
-  --ink-primary: #141311;
-  --ink-secondary: #595650;
-  --ink-muted: #8c8881;
+  /* Frosted Glass Chrome */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-bg-strong: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(18, 18, 17, 0.08);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 
-  --border-hairline: #eae6df;
-  --border-strong: #d6d0c6;
+  /* Ink & Neutrals */
+  --ink-primary: #121211;
+  --ink-secondary: #565652;
+  --ink-muted: #8a8a84;
 
-  --accent-ink: #141311;
-  --accent-camel: #8c6a46;
-  --accent-sage: #2f6b4f;
-  --accent-error: #b43e32;
+  /* Borders & Hairlines */
+  --border-hairline: rgba(18, 18, 17, 0.08);
+  --border-strong: rgba(18, 18, 17, 0.16);
 
-  --font-serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Restrained Accents */
+  --accent-camel: #7e6043;
+  --accent-valid: #1f6a47;
+  --accent-valid-bg: rgba(31, 106, 71, 0.1);
+  --accent-warn: #b34235;
+  --accent-warn-bg: rgba(179, 66, 53, 0.1);
+
+  /* Typography */
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 8px;
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
   --radius-pill: 999px;
 
-  --shadow-soft: 0 8px 28px rgba(20, 19, 17, 0.05);
-  --shadow-float: 0 14px 38px rgba(20, 19, 17, 0.11);
+  /* Motion & Elevation */
+  --shadow-soft: 0 10px 28px rgba(18, 18, 17, 0.06);
+  --shadow-float: 0 16px 40px rgba(18, 18, 17, 0.11);
+  --shadow-garment: drop-shadow(0 12px 18px rgba(18, 18, 17, 0.14));
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-body: var(--font-sans);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-stage);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+::selection {
+  background: #121211;
+  color: #ffffff;
 }

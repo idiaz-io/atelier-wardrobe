@@ -5,7 +5,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import path from 'node:path';
 import fs from 'node:fs';
-import { processGarmentImage, processGarmentBuffer, processModelImage } from './lib/garmentProcessor.js';
+import { processGarmentImage, processGarmentBuffer, processModelImage, validateModelImage } from './lib/garmentProcessor.js';
 import { composeOutfits, geminiAnalyzeGarment, runVirtualTryOn } from './lib/aiEngine.js';
 import {
   initStorage,
@@ -42,6 +42,8 @@ app.use(
         !origin ||
         origin.startsWith('chrome-extension://') ||
         origin.startsWith('http://localhost') ||
+        origin.startsWith('http://127.0.0.1') ||
+        origin.startsWith('exp://') ||
         origin.endsWith('.run.app') ||
         origin.endsWith('.cloud.run')
       ) {
@@ -151,7 +153,7 @@ app.post('/api/ai/press-garment', async (req, res) => {
   }
 });
 
-// 3. User Model photo optimization
+// 3. User Model photo optimization & validation
 app.post('/api/ai/process-model', async (req, res) => {
   try {
     const { imageBase64 } = req.body || {};
@@ -161,6 +163,18 @@ app.post('/api/ai/process-model', async (req, res) => {
   } catch (err) {
     console.error('[process-model]', err);
     res.status(500).json({ error: err.message || 'Model processing failed' });
+  }
+});
+
+app.post('/api/ai/validate-model', async (req, res) => {
+  try {
+    const { imageBase64 } = req.body || {};
+    if (!imageBase64) return res.status(400).json({ ok: false, error: 'imageBase64 is required' });
+    const result = await validateModelImage({ imageBase64 });
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    console.error('[validate-model]', err);
+    res.status(500).json({ ok: false, error: err.message || 'Model validation failed' });
   }
 });
 

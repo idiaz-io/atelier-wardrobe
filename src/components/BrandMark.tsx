@@ -1,8 +1,11 @@
 interface BrandMarkProps {
   size?: number;
+  inverted?: boolean;
 }
 
-export function BrandMark({ size = 28 }: BrandMarkProps) {
+export function BrandMark({ size = 28, inverted = false }: BrandMarkProps) {
+  const bg = inverted ? '#FFFFFF' : '#121211';
+  const fg = inverted ? '#121211' : '#FFFFFF';
   return (
     <svg
       width={size}
@@ -12,35 +15,24 @@ export function BrandMark({ size = 28 }: BrandMarkProps) {
       aria-hidden="true"
       className="brand-seal"
     >
-      <rect width="64" height="64" rx="6" fill="#141311" />
-      <rect
-        x="5.5"
-        y="5.5"
-        width="53"
-        height="53"
-        rx="3"
-        stroke="#FFFFFF"
-        strokeOpacity="0.22"
-        strokeWidth="1.25"
-      />
-      {/* Stylized architectural hanger-hook arch forming the monogram A */}
+      <rect width="64" height="64" rx="16" fill={bg} />
       <path
-        d="M28.6 17.2C28.6 15.1 30.1 13.6 32 13.6C33.9 13.6 35.4 15.1 35.4 17C35.4 18.8 34 19.9 32 21.1V23.4"
-        stroke="#FFFFFF"
+        d="M28.4 18.2C28.4 15.9 30 14.2 32 14.2C34 14.2 35.6 15.9 35.6 17.9C35.6 19.8 34.1 21 32 22.3V24.6"
+        stroke={fg}
         strokeWidth="2.1"
         strokeLinecap="round"
       />
       <path
-        d="M17.5 47.5L32 22.8L46.5 47.5"
-        stroke="#FFFFFF"
+        d="M18.6 47.4L32 24.1L45.4 47.4"
+        stroke={fg}
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
-        d="M23.5 39.2H40.5"
-        stroke="#FFFFFF"
-        strokeWidth="1.9"
+        d="M24 39.4H40"
+        stroke={fg}
+        strokeWidth="1.85"
         strokeLinecap="round"
       />
     </svg>

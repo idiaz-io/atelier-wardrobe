@@ -1,14 +1,15 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Check, X } from 'lucide-react';
-import { apiProcessModel, DEFAULT_STUDIO_MODELS } from '../data/store';
+import { AlertCircle, Camera, Check, Sparkles, X } from 'lucide-react';
+import { apiProcessModel, apiValidateModel, DEFAULT_STUDIO_MODELS } from '../data/store';
 import { fileToCompressedDataUrl } from '../utils/clientCutout';
-import type { ModelLandmarks, UserModel } from '../types';
+import type { ModelLandmarks, ModelValidationResult, UserModel } from '../types';
 
 interface ModelSetupModalProps {
   currentModel: UserModel;
   onClose: () => void;
   onSaveModel: (model: Omit<UserModel, 'id' | 'ownerId' | 'updatedAt'>) => Promise<void>;
   onSelectLocalPreview: (model: UserModel) => void;
+  onReplayOnboarding?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -25,6 +26,7 @@ export function ModelSetupModal({
   onClose,
   onSaveModel,
   onSelectLocalPreview,
+  onReplayOnboarding,
   onToast,
 }: ModelSetupModalProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -37,20 +39,36 @@ export function ModelSetupModal({
   const [bodyFit, setBodyFit] = useState<'Tailored' | 'Relaxed' | 'Oversized'>(currentModel.bodyFit || 'Tailored');
   const [landmarks, setLandmarks] = useState<ModelLandmarks>(currentModel.landmarks);
   const [uploading, setUploading] = useState(false);
+  const [validation, setValidation] = useState<ModelValidationResult | null>(null);
   const [saving, setSaving] = useState(false);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
+    setValidation(null);
     try {
       const dataUrl = await fileToCompressedDataUrl(file, 960);
-      const res = await apiProcessModel(dataUrl);
-      setPhotoUrl(res.photoUrl);
+      try {
+        const vRes = await apiValidateModel(dataUrl);
+        setValidation(vRes);
+        if (vRes.processed) {
+          setPhotoUrl(vRes.processed.photoUrl);
+          setLandmarks(vRes.processed.landmarks);
+        } else {
+          const res = await apiProcessModel(dataUrl);
+          setPhotoUrl(res.photoUrl);
+          setLandmarks(res.landmarks);
+        }
+        onToast(vRes.valid ? 'Full-body photo verified!' : 'Review the tips below to improve alignment.');
+      } catch {
+        const res = await apiProcessModel(dataUrl);
+        setPhotoUrl(res.photoUrl);
+        setLandmarks(res.landmarks);
+        onToast('Photo optimized. Drag the horizontal guides to align shoulders & waist.');
+      }
       setLabel('My Full-Body Model');
       setTemplateId('custom');
-      setLandmarks(res.landmarks);
-      onToast('Photo optimized. Drag the horizontal guides to align shoulders & waist.');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to optimize model photo.');
     } finally {
@@ -160,9 +178,24 @@ export function ModelSetupModal({
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
               >
-                <Camera size={14} /> {uploading ? 'Optimizing…' : 'Upload My Full-Body Photo'}
+                <Camera size={14} /> {uploading ? 'Checking Photo…' : 'Upload My Full-Body Photo'}
               </button>
               <input ref={fileRef} type="file" accept="image/*" hidden onChange={handleUpload} />
+              {validation && (
+                <div className="validation-list" style={{ marginTop: 12 }}>
+                  {validation.checks.map((c) => (
+                    <div key={c.id} className={`validation-row ${c.passed ? 'pass' : 'fail'}`}>
+                      <span className={`validation-icon ${c.passed ? 'pass' : 'fail'}`}>
+                        {c.passed ? <Check size={12} strokeWidth={2.5} /> : <AlertCircle size={12} />}
+                      </span>
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 600 }}>{c.label}</div>
+                        <div style={{ fontSize: 11, color: 'var(--ink-secondary)' }}>{c.detail}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
@@ -179,7 +212,7 @@ export function ModelSetupModal({
                       style={{
                         border: active ? '1.5px solid var(--ink-primary)' : '1px solid var(--border-hairline)',
                         background: active ? '#fff' : 'var(--bg-studio)',
-                        borderRadius: 4,
+                        borderRadius: 12,
                         padding: 8,
                         textAlign: 'left',
                       }}
@@ -225,13 +258,27 @@ export function ModelSetupModal({
               </select>
             </label>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button type="button" className="btn btn-secondary" onClick={onClose}>
-                Cancel
-              </button>
-              <button id="btn-save-user-model" type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
-                {saving ? 'Saving…' : 'Save My Photo'}
-              </button>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              {onReplayOnboarding ? (
+                <button
+                  id="btn-replay-onboarding"
+                  type="button"
+                  className="btn-ghost btn-sm"
+                  onClick={onReplayOnboarding}
+                >
+                  <Sparkles size={12} /> Guided Setup
+                </button>
+              ) : (
+                <span />
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn btn-secondary" onClick={onClose}>
+                  Cancel
+                </button>
+                <button id="btn-save-user-model" type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>
+                  {saving ? 'Saving…' : 'Save My Photo'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

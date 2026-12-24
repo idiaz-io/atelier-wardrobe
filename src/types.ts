@@ -138,5 +138,27 @@ export interface StyledOutfitSuggestion {
   }>;
 }
 
-export type ActiveTab = 'home' | 'studio' | 'wardrobe' | 'marketplace' | 'extension';
+export interface ModelValidationCheck {
+  id: 'resolution' | 'framing' | 'lighting' | 'silhouette';
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface ModelValidationResult {
+  ok: boolean;
+  valid: boolean;
+  score: number;
+  summary: string;
+  checks: ModelValidationCheck[];
+  processed: {
+    photoUrl: string;
+    width: number;
+    height: number;
+    byteSize: number;
+    landmarks: ModelLandmarks;
+  } | null;
+}
+
+export type ActiveTab = 'studio' | 'wardrobe' | 'marketplace' | 'extension';
 export type BackdropMode = 'pure-white' | 'alabaster' | 'original';
