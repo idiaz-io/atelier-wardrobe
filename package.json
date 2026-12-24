@@ -1,0 +1,38 @@
+{
+  "name": "atelier-wardrobe",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ATELIER — Editorial AI Digital Wardrobe, Virtual Try-On Studio, Chrome Shopping Extension & Curated Closet Marketplace",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js",
+    "prepare-assets": "node scripts/prepare-assets.mjs",
+    "lint:rules": "eslint firestore.rules"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.2.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "@imgly/background-removal": "^1.5.5",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.0.0",
+    "firebase": "^11.4.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

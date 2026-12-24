@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ATELIER Side Panel</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="sp-header">
+      <div class="sp-brand">
+        <span class="sp-logo">A</span>
+        <span class="sp-wordmark">ATELIER</span>
+      </div>
+      <div class="sp-actions">
+        <button id="btn-pick" class="sp-icon-btn" title="Pick garment on page">Pick</button>
+        <button id="btn-settings" class="sp-icon-btn" title="Settings">Sync</button>
+      </div>
+    </header>
+
+    <section id="settings-drawer" class="sp-drawer hidden">
+      <div class="sp-drawer-title">Wardrobe Sync</div>
+      <label class="sp-label">ATELIER Studio URL
+        <input id="input-api-base" class="sp-input" type="url" placeholder="https://your-atelier.run.app" />
+      </label>
+      <label class="sp-label">Sync Key (optional — leave blank for Studio Demo)
+        <input id="input-sync-token" class="sp-input" type="password" placeholder="atl_..." />
+      </label>
+      <div class="sp-row">
+        <button id="btn-save-settings" class="sp-btn-dark">Save & Sync</button>
+        <button id="btn-close-settings" class="sp-btn-light">Close</button>
+      </div>
+      <p id="sync-status" class="sp-status-note">Using Studio Demo wardrobe until a personal Sync Key is linked.</p>
+    </section>
+
+    <main class="sp-main">
+      <!-- Detected store item -->
+      <section class="sp-card">
+        <div class="sp-section-label">Detected Store Piece</div>
+        <div class="sp-detected-row">
+          <div class="sp-thumb-wrap">
+            <img id="detected-img" alt="Detected item" />
+          </div>
+          <div class="sp-detected-meta">
+            <div id="detected-brand" class="sp-mono-muted">BROWSE ANY STORE</div>
+            <div id="detected-title" class="sp-item-title">Open a product page or pick a piece</div>
+            <div id="detected-price" class="sp-mono-price"></div>
+            <div class="sp-row">
+              <button id="btn-cutout-try" class="sp-btn-dark">Cut Out & Try On</button>
+              <button id="btn-wishlist" class="sp-btn-light">Save</button>
+            </div>
+          </div>
+        </div>
+        <div id="status-banner" class="sp-banner hidden"></div>
+      </section>
+
+      <!-- Live try-on stage -->
+      <section class="sp-stage-card">
+        <div class="sp-stage-head">
+          <span class="sp-section-label">Live On Your Model</span>
+          <button id="btn-clear-outfit" class="sp-text-btn">Reset</button>
+        </div>
+        <div class="sp-canvas-wrap">
+          <canvas id="tryon-canvas" width="540" height="720"></canvas>
+        </div>
+        <div class="sp-adjust-row">
+          <label>Scale <input id="range-scale" type="range" min="0.7" max="1.35" step="0.02" value="1" /></label>
+          <label>Vertical <input id="range-offset-y" type="range" min="-0.12" max="0.12" step="0.005" value="0" /></label>
+        </div>
+      </section>
+
+      <!-- Pair with my closet -->
+      <section class="sp-closet-card">
+        <div class="sp-section-label">Pair With Your Closet</div>
+        <div id="cat-tabs" class="sp-cat-tabs">
+          <button data-cat="bottom" class="active">Bottoms</button>
+          <button data-cat="top">Tops</button>
+          <button data-cat="footwear">Shoes</button>
+          <button data-cat="outerwear">Outerwear</button>
+          <button data-cat="headwear">Headwear</button>
+        </div>
+        <div id="closet-tray" class="sp-tray"></div>
+      </section>
+
+      <a id="btn-open-studio" class="sp-open-studio" target="_blank" rel="noopener noreferrer">Open Full Studio ↗</a>
+    </main>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

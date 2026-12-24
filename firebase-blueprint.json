@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "CreatorProfile": {
+      "title": "Creator Profile",
+      "description": "Publicly discoverable PII-free wardrobe creator profile for the Marketplace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[a-z0-9][a-z0-9._-]*[a-z0-9]$" },
+        "displayName": { "type": "string", "maxLength": 64 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "avatarUrl": { "type": "string", "maxLength": 512 },
+        "styleTags": { "type": "array", "maxItems": 6 },
+        "isPublicCloset": { "type": "boolean" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["id", "handle", "displayName", "isPublicCloset", "createdAt", "updatedAt"]
+    },
+    "UserModel": {
+      "title": "User Fitting Model",
+      "description": "Strictly private full-body try-on photo and calibrated anchor landmarks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 50 },
+        "photoUrl": { "type": "string", "maxLength": 400000 },
+        "heightCm": { "type": "integer" },
+        "bodyFit": { "type": "string", "maxLength": 20 },
+        "templateId": { "type": "string", "maxLength": 40 },
+        "landmarks": { "type": "object" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["id", "ownerId", "photoUrl", "heightCm", "bodyFit", "landmarks", "updatedAt"]
+    },
+    "Garment": {
+      "title": "Wardrobe Garment",
+      "description": "Pressed transparent cutout garment item stored in a member wardrobe or public closet.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "creatorHandle": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 80 },
+        "brand": { "type": "string", "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 20 },
+        "colorHex": { "type": "string", "maxLength": 10 },
+        "colorName": { "type": "string", "maxLength": 32 },
+        "season": { "type": "string", "maxLength": 32 },
+        "priceUsd": { "type": "number" },
+        "storeName": { "type": "string", "maxLength": 60 },
+        "sourceUrl": { "type": "string", "maxLength": 512 },
+        "size": { "type": "string", "maxLength": 24 },
+        "fitNotes": { "type": "string", "maxLength": 320 },
+        "cutoutUrl": { "type": "string", "maxLength": 360000 },
+        "originalUrl": { "type": "string", "maxLength": 250000 },
+        "pressedScore": { "type": "integer" },
+        "fitAdjust": { "type": "object" },
+        "isPublic": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "isWishlist": { "type": "boolean" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["id", "ownerId", "title", "category", "cutoutUrl", "isPublic", "isFeatured", "createdAt", "updatedAt"]
+    },
+    "Lookbook": {
+      "title": "Curated Lookbook",
+      "description": "Saved multi-piece outfit composed in the Fitting Studio.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "creatorHandle": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 80 },
+        "occasion": { "type": "string", "maxLength": 32 },
+        "stylistNote": { "type": "string", "maxLength": 320 },
+        "garmentIds": { "type": "array", "maxItems": 10 },
+        "modelTemplate": { "type": "string", "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["id", "ownerId", "title", "garmentIds", "isPublic", "isFeatured", "likesCount", "createdAt"]
+    },
+    "HandleReservation": {
+      "title": "Unique Handle Reservation",
+      "description": "Prevents duplicate or impersonated creator handles across profiles.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["ownerId", "createdAt"]
+    },
+    "ReferralEvent": {
+      "title": "Referral Attribution Event",
+      "description": "Server-recorded try-on and outbound store click metrics for creators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "garmentId": { "type": "string", "maxLength": 128 },
+        "garmentTitle": { "type": "string", "maxLength": 80 },
+        "creatorId": { "type": "string", "maxLength": 128 },
+        "creatorHandle": { "type": "string", "maxLength": 32 },
+        "eventType": { "type": "string", "maxLength": 20 },
+        "priceUsd": { "type": "number" },
+        "createdAt": { "type": "integer" }
+      },
+      "required": ["id", "garmentId", "creatorId", "eventType", "createdAt"]
+    },
+    "ExtensionToken": {
+      "title": "Extension Sync Token",
+      "description": "Server-owned SHA-256 hashed sync credentials for Chrome Extension pairing.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "integer" },
+        "lastUsedAt": { "type": "integer" },
+        "revoked": { "type": "boolean" }
+      },
+      "required": ["uid", "createdAt", "revoked"]
+    }
+  },
+  "firestore": {
+    "/handles/{handle}": {
+      "schema": "HandleReservation",
+      "description": "Unique creator handle reservation registry."
+    },
+    "/profiles/{userId}": {
+      "schema": "CreatorProfile",
+      "description": "Public PII-free creator profiles for Marketplace closets."
+    },
+    "/userModels/{userId}": {
+      "schema": "UserModel",
+      "description": "Strictly private full-body try-on photo and landmark guides per user."
+    },
+    "/garments/{garmentId}": {
+      "schema": "Garment",
+      "description": "Wardrobe cutouts and public shoppable garments."
+    },
+    "/looks/{lookId}": {
+      "schema": "Lookbook",
+      "description": "Saved multi-piece outfits and featured editorial lookbooks."
+    },
+    "/referralEvents/{eventId}": {
+      "schema": "ReferralEvent",
+      "description": "Server-owned creator referral and try-on attribution logs."
+    },
+    "/extensionTokens/{tokenHash}": {
+      "schema": "ExtensionToken",
+      "description": "Server-owned hashed tokens linking the Chrome Extension."
+    }
+  }
+}

@@ -1,0 +1,70 @@
+.atelier-floating-pill {
+  position: fixed;
+  right: 22px;
+  bottom: 24px;
+  z-index: 2147483640;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #ffffff;
+  color: #111111;
+  border: 1px solid #d4cfc6;
+  border-radius: 999px;
+  box-shadow: 0 10px 30px rgba(17, 17, 17, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+
+.atelier-floating-pill:hover {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+  transform: translateY(-2px);
+}
+
+.atelier-floating-pill .atelier-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #111111;
+  color: #ffffff;
+  font-family: Georgia, serif;
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.atelier-floating-pill:hover .atelier-monogram {
+  background: #ffffff;
+  color: #111111;
+}
+
+.atelier-pick-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483645;
+  padding: 10px 20px;
+  background: #111111;
+  color: #ffffff;
+  border-radius: 999px;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+}
+
+.atelier-pick-hover {
+  outline: 2px solid #111111 !important;
+  outline-offset: 2px !important;
+  cursor: crosshair !important;
+}

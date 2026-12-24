@@ -1,0 +1,367 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   handles/{handle}: Unique lowercase handle reservation docs (ownerId: string, createdAt: int ms)
+//   profiles/{userId}: PII-free public creator profile (id, handle [immutable], displayName, bio, avatarUrl, styleTags, isPublicCloset, createdAt, updatedAt)
+//   userModels/{userId}: Strictly private full-body try-on photo & landmarks (id, ownerId, label, photoUrl, heightCm, bodyFit, templateId, landmarks, updatedAt)
+//   garments/{garmentId}: Digital wardrobe garment cutouts (id, ownerId, creatorHandle, title, brand, category, colorHex, colorName, season, priceUsd, storeName, sourceUrl, size, fitNotes, cutoutUrl, originalUrl [must be empty when isPublic == true], pressedScore, fitAdjust, isPublic, isFeatured, isWishlist, createdAt, updatedAt)
+//   looks/{lookId}: Composed multi-piece lookbooks (id, ownerId, creatorHandle, title, occasion, stylistNote, garmentIds, modelTemplate, isPublic, isFeatured, likesCount, createdAt)
+//   referralEvents/{eventId}: Server-recorded try-on and outbound shop referral events (creatorId readable by owner only; Admin SDK writes only)
+//   extensionTokens/{tokenHash}: Server-owned hashed sync keys for the Chrome Extension (no client read/write)
+//
+// Access Matrix:
+//   handles/{handle}: get -> public; list -> denied; create -> authenticated owner matching handle; update -> denied; delete -> owner
+//   profiles/{userId}: get -> owner OR (resource != null && isPublicCloset == true); list -> isPublicCloset == true OR owner; create -> owner (handle reserved in /handles/{handle}); update -> owner (id/createdAt/handle immutable; updatedAt monotonic); delete -> owner
+//   userModels/{userId}: get/list/create/update/delete -> owner only (never exposed publicly)
+//   garments/{garmentId}: get -> owner OR (resource != null && isPublic == true); list -> isPublic == true OR owner; create -> authenticated owner (isFeatured == false, originalUrl empty when isPublic, creatorHandle matches caller profile or ''); update -> owner (id/ownerId/createdAt/isFeatured/creatorHandle immutable, originalUrl empty when isPublic); delete -> owner
+//   looks/{lookId}: get -> owner OR (resource != null && isPublic == true); list -> isPublic == true OR owner; create -> authenticated owner (isFeatured == false, likesCount == 0, creatorHandle matches caller profile or ''); update -> owner (id/ownerId/createdAt/isFeatured/likesCount/creatorHandle immutable); delete -> owner
+//   referralEvents/{eventId}: get -> authenticated creator (resource != null && creatorId == request.auth.uid); list -> authenticated creator; write -> denied (Admin SDK only)
+//   extensionTokens/{tokenHash}: read/write -> denied (Admin SDK only)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidNonBlankString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen && val.trim().size() >= 1;
+    }
+
+    function isValidTimestampMs(ts) {
+      return ts is int && ts >= 1577836800000 && ts <= request.time.toMillis() + 300000;
+    }
+
+    function isRecentCreateMs(ts) {
+      return isValidTimestampMs(ts) && ts >= request.time.toMillis() - 86400000;
+    }
+
+    function isSafeAssetPath(val) {
+      return val is string
+        && val.matches('^/assets/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9][a-zA-Z0-9_.-]*$')
+        && !val.matches('.*[.][.].*');
+    }
+
+    function isValidHttpsUrl(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && val.matches('^https://[^\\s/@"\'<>\\\\]+([/?#][^\\s"\'<>]*)?$');
+    }
+
+    function isValidOptionalHttpsUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen && (val == '' || isValidHttpsUrl(val, maxLen));
+    }
+
+    function isValidOptionalAvatarUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen && (
+        val == '' ||
+        isValidHttpsUrl(val, maxLen) ||
+        isSafeAssetPath(val)
+      );
+    }
+
+    function isValidImageString(val, maxLen) {
+      return val is string && val.size() <= maxLen && (
+        val == '' ||
+        val.matches('^data:image/(webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$') ||
+        isSafeAssetPath(val) ||
+        isValidHttpsUrl(val, maxLen)
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['outerwear', 'top', 'bottom', 'dress', 'footwear', 'headwear', 'accessory'];
+    }
+
+    function isValidDocId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function isValidHandle(h) {
+      return h is string
+        && h.size() >= 2
+        && h.size() <= 32
+        && h.matches('^[a-z0-9][a-z0-9._-]*[a-z0-9]$')
+        && !h.matches('.*[.][.].*');
+    }
+
+    // Strict binding: callers without a profile MUST leave creatorHandle empty ('')
+    function isValidCreatorHandleForCaller(data) {
+      return !('creatorHandle' in data)
+        || data.creatorHandle == ''
+        || (
+          isValidHandle(data.creatorHandle)
+          && exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+          && data.creatorHandle == get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('handle', '')
+        );
+    }
+
+    function isValidTagItem(tags, idx) {
+      return idx >= tags.size() || isValidNonBlankString(tags[idx], 32);
+    }
+
+    function isValidStyleTags(tags) {
+      return tags is list
+        && tags.size() <= 6
+        && isValidTagItem(tags, 0)
+        && isValidTagItem(tags, 1)
+        && isValidTagItem(tags, 2)
+        && isValidTagItem(tags, 3)
+        && isValidTagItem(tags, 4)
+        && isValidTagItem(tags, 5);
+    }
+
+    function isValidIdItem(ids, idx) {
+      return idx >= ids.size() || isValidDocId(ids[idx]);
+    }
+
+    function isValidGarmentIds(ids) {
+      return ids is list
+        && ids.size() >= 1
+        && ids.size() <= 10
+        && ids.size() == ids.toSet().size()
+        && isValidIdItem(ids, 0)
+        && isValidIdItem(ids, 1)
+        && isValidIdItem(ids, 2)
+        && isValidIdItem(ids, 3)
+        && isValidIdItem(ids, 4)
+        && isValidIdItem(ids, 5)
+        && isValidIdItem(ids, 6)
+        && isValidIdItem(ids, 7)
+        && isValidIdItem(ids, 8)
+        && isValidIdItem(ids, 9);
+    }
+
+    function isValidFitAdjust(fit) {
+      return fit is map
+        && fit.keys().hasAll(['scale', 'offsetX', 'offsetY', 'tuck'])
+        && fit.keys().hasOnly(['scale', 'offsetX', 'offsetY', 'tuck'])
+        && fit.scale is number && fit.scale >= 0.5 && fit.scale <= 2.0
+        && fit.offsetX is number && fit.offsetX >= -0.5 && fit.offsetX <= 0.5
+        && fit.offsetY is number && fit.offsetY >= -0.5 && fit.offsetY <= 0.5
+        && fit.tuck is bool;
+    }
+
+    function isValidLandmarks(lm) {
+      return lm is map
+        && lm.keys().hasAll(['headTopY', 'chinY', 'shoulderY', 'waistY', 'hipY', 'ankleY', 'shoulderWidthRatio', 'centerX'])
+        && lm.keys().hasOnly(['headTopY', 'chinY', 'shoulderY', 'waistY', 'hipY', 'ankleY', 'shoulderWidthRatio', 'centerX'])
+        && lm.headTopY is number && lm.headTopY >= 0 && lm.headTopY <= 1
+        && lm.chinY is number && lm.chinY >= 0 && lm.chinY <= 1
+        && lm.shoulderY is number && lm.shoulderY >= 0 && lm.shoulderY <= 1
+        && lm.waistY is number && lm.waistY >= 0 && lm.waistY <= 1
+        && lm.hipY is number && lm.hipY >= 0 && lm.hipY <= 1
+        && lm.ankleY is number && lm.ankleY >= 0 && lm.ankleY <= 1
+        && lm.headTopY < lm.chinY
+        && lm.chinY < lm.shoulderY
+        && lm.shoulderY < lm.waistY
+        && lm.waistY <= lm.hipY
+        && lm.hipY < lm.ankleY
+        && lm.shoulderWidthRatio is number && lm.shoulderWidthRatio >= 0.05 && lm.shoulderWidthRatio <= 0.8
+        && lm.centerX is number && lm.centerX >= 0.1 && lm.centerX <= 0.9;
+    }
+
+    function isValidProfile(data, userId) {
+      return hasRequiredFields(['id', 'handle', 'displayName', 'isPublicCloset', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(['id', 'handle', 'displayName', 'bio', 'avatarUrl', 'styleTags', 'isPublicCloset', 'createdAt', 'updatedAt'])
+        && data.id == userId
+        && isValidHandle(data.handle)
+        && isValidNonBlankString(data.displayName, 64)
+        && (!('bio' in data) || isValidString(data.bio, 0, 280))
+        && (!('avatarUrl' in data) || isValidOptionalAvatarUrl(data.avatarUrl, 512))
+        && (!('styleTags' in data) || isValidStyleTags(data.styleTags))
+        && data.isPublicCloset is bool
+        && isValidTimestampMs(data.createdAt)
+        && isValidTimestampMs(data.updatedAt)
+        && data.updatedAt >= data.createdAt;
+    }
+
+    function isValidUserModel(data, userId) {
+      return hasRequiredFields(['id', 'ownerId', 'photoUrl', 'heightCm', 'bodyFit', 'landmarks', 'updatedAt'])
+        && hasOnlyAllowedFields(['id', 'ownerId', 'label', 'photoUrl', 'heightCm', 'bodyFit', 'templateId', 'landmarks', 'updatedAt'])
+        && data.id == userId
+        && data.ownerId == userId
+        && (!('label' in data) || isValidString(data.label, 0, 50))
+        && isValidImageString(data.photoUrl, 400000) && data.photoUrl.size() > 0
+        && data.heightCm is int && data.heightCm >= 120 && data.heightCm <= 230
+        && data.bodyFit in ['Tailored', 'Relaxed', 'Oversized']
+        && (!('templateId' in data) || isValidString(data.templateId, 0, 40))
+        && isValidLandmarks(data.landmarks)
+        && isValidTimestampMs(data.updatedAt);
+    }
+
+    function isValidGarment(data) {
+      return hasRequiredFields(['id', 'ownerId', 'title', 'category', 'cutoutUrl', 'isPublic', 'isFeatured', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields([
+          'id', 'ownerId', 'creatorHandle', 'title', 'brand', 'category',
+          'colorHex', 'colorName', 'season', 'priceUsd', 'storeName', 'sourceUrl',
+          'size', 'fitNotes', 'cutoutUrl', 'originalUrl', 'pressedScore',
+          'fitAdjust', 'isPublic', 'isFeatured', 'isWishlist', 'createdAt', 'updatedAt'
+        ])
+        && isValidDocId(data.id)
+        && isValidString(data.ownerId, 1, 128)
+        && (!('creatorHandle' in data) || data.creatorHandle == '' || isValidHandle(data.creatorHandle))
+        && isValidNonBlankString(data.title, 80)
+        && (!('brand' in data) || isValidString(data.brand, 0, 60))
+        && isValidCategory(data.category)
+        && (!('colorHex' in data) || (data.colorHex is string && data.colorHex.matches('^#[0-9a-fA-F]{6}$')))
+        && (!('colorName' in data) || isValidString(data.colorName, 0, 32))
+        && (!('season' in data) || isValidString(data.season, 0, 32))
+        && (!('priceUsd' in data) || (data.priceUsd is number && data.priceUsd >= 0 && data.priceUsd <= 50000))
+        && (!('storeName' in data) || isValidString(data.storeName, 0, 60))
+        && (!('sourceUrl' in data) || isValidOptionalHttpsUrl(data.sourceUrl, 512))
+        && (!('size' in data) || isValidString(data.size, 0, 24))
+        && (!('fitNotes' in data) || isValidString(data.fitNotes, 0, 320))
+        && isValidImageString(data.cutoutUrl, 360000) && data.cutoutUrl.size() > 0
+        && (!('originalUrl' in data) || isValidImageString(data.originalUrl, 250000))
+        && data.isPublic is bool
+        && (!data.isPublic || !('originalUrl' in data) || data.originalUrl == '')
+        && (!('pressedScore' in data) || (data.pressedScore is int && data.pressedScore >= 0 && data.pressedScore <= 100))
+        && (!('fitAdjust' in data) || isValidFitAdjust(data.fitAdjust))
+        && data.isFeatured is bool
+        && (!('isWishlist' in data) || data.isWishlist is bool)
+        && isValidTimestampMs(data.createdAt)
+        && isValidTimestampMs(data.updatedAt)
+        && data.updatedAt >= data.createdAt;
+    }
+
+    function isValidLook(data) {
+      return hasRequiredFields(['id', 'ownerId', 'title', 'garmentIds', 'isPublic', 'isFeatured', 'likesCount', 'createdAt'])
+        && hasOnlyAllowedFields([
+          'id', 'ownerId', 'creatorHandle', 'title', 'occasion', 'stylistNote',
+          'garmentIds', 'modelTemplate', 'isPublic', 'isFeatured', 'likesCount', 'createdAt'
+        ])
+        && isValidDocId(data.id)
+        && isValidString(data.ownerId, 1, 128)
+        && (!('creatorHandle' in data) || data.creatorHandle == '' || isValidHandle(data.creatorHandle))
+        && isValidNonBlankString(data.title, 80)
+        && (!('occasion' in data) || isValidString(data.occasion, 0, 32))
+        && (!('stylistNote' in data) || isValidString(data.stylistNote, 0, 320))
+        && isValidGarmentIds(data.garmentIds)
+        && (!('modelTemplate' in data) || isValidString(data.modelTemplate, 0, 40))
+        && data.isPublic is bool
+        && data.isFeatured is bool
+        && data.likesCount is int && data.likesCount >= 0
+        && isValidTimestampMs(data.createdAt);
+    }
+
+    match /handles/{handle} {
+      allow get, list: if false;
+      allow create: if isAuthenticated()
+        && isValidHandle(handle)
+        && hasRequiredFields(['ownerId', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'createdAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && isRecentCreateMs(request.resource.data.createdAt)
+        && existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle == handle;
+      allow update: if false;
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && (
+          !existsAfter(/databases/$(database)/documents/profiles/$(request.auth.uid))
+          || getAfter(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.handle != handle
+        );
+    }
+
+    match /profiles/{userId} {
+      allow get: if isOwner(userId) || (resource != null && resource.data.get('isPublicCloset', false) == true);
+      allow list: if isOwner(userId) || resource.data.isPublicCloset == true;
+      allow create: if isOwner(userId)
+        && isValidProfile(request.resource.data, userId)
+        && isRecentCreateMs(request.resource.data.createdAt)
+        && existsAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle))
+        && getAfter(/databases/$(database)/documents/handles/$(request.resource.data.handle)).data.ownerId == userId;
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['id', 'createdAt', 'handle'])
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && isValidProfile(request.resource.data, userId);
+      allow delete: if isOwner(userId);
+    }
+
+    match /userModels/{userId} {
+      allow get, list, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidUserModel(request.resource.data, userId)
+        && isRecentCreateMs(request.resource.data.updatedAt);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['id', 'ownerId'])
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && isValidUserModel(request.resource.data, userId);
+    }
+
+    match /garments/{garmentId} {
+      allow get: if (isAuthenticated() && resource != null && resource.data.get('ownerId', '') == request.auth.uid)
+        || (resource != null && resource.data.get('isPublic', false) == true);
+      allow list: if resource.data.isPublic == true
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && request.resource.data.id == garmentId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.isFeatured == false
+        && isRecentCreateMs(request.resource.data.createdAt)
+        && isValidCreatorHandleForCaller(request.resource.data)
+        && isValidGarment(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt', 'isFeatured', 'creatorHandle'])
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && isValidGarment(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /looks/{lookId} {
+      allow get: if (isAuthenticated() && resource != null && resource.data.get('ownerId', '') == request.auth.uid)
+        || (resource != null && resource.data.get('isPublic', false) == true);
+      allow list: if resource.data.isPublic == true
+        || (isAuthenticated() && resource.data.ownerId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && request.resource.data.id == lookId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.isFeatured == false
+        && request.resource.data.likesCount == 0
+        && isRecentCreateMs(request.resource.data.createdAt)
+        && isValidCreatorHandleForCaller(request.resource.data)
+        && isValidLook(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt', 'isFeatured', 'likesCount', 'creatorHandle'])
+        && isValidLook(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /referralEvents/{eventId} {
+      allow get: if isAuthenticated() && resource != null && resource.data.get('creatorId', '') == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.creatorId == request.auth.uid;
+      allow create, update, delete: if false;
+    }
+
+    match /extensionTokens/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
