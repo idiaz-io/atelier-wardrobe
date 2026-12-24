@@ -14,7 +14,8 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAtelier } from '../../src/context/AtelierContext';
 import { COLORS, RADII } from '../../src/constants/theme';
-import type { Garment, GarmentCategory } from '../../src/types';
+import { inferGarmentSilhouette } from '../../src/utils/outfitLogic';
+import type { Garment, GarmentCategory, GarmentSilhouette } from '../../src/types';
 
 const RAILS: Array<{ id: string; title: string; cats: GarmentCategory[] }> = [
   { id: 'outerwear', title: 'Outerwear', cats: ['outerwear'] },
@@ -24,12 +25,54 @@ const RAILS: Array<{ id: string; title: string; cats: GarmentCategory[] }> = [
   { id: 'acc', title: 'Hats & Bags', cats: ['headwear', 'accessory'] },
 ];
 
+const ALL_CATEGORIES: Array<{ id: GarmentCategory; label: string }> = [
+  { id: 'outerwear', label: 'Outerwear' },
+  { id: 'top', label: 'Top' },
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'dress', label: 'Dress' },
+  { id: 'footwear', label: 'Footwear' },
+  { id: 'headwear', label: 'Hat' },
+  { id: 'accessory', label: 'Bag/Acc' },
+];
+
+const SILHOUETTE_OPTIONS: Array<{ id: GarmentSilhouette; label: string }> = [
+  { id: 'fitted', label: 'Fitted' },
+  { id: 'tailored', label: 'Tailored' },
+  { id: 'relaxed', label: 'Relaxed' },
+  { id: 'wide-leg', label: 'Wide-Leg' },
+  { id: 'baggy', label: 'Baggy' },
+  { id: 'oversized', label: 'Oversized' },
+  { id: 'cropped', label: 'Cropped' },
+];
+
 export default function ClosetScreen() {
   const router = useRouter();
-  const { garments, myGarments, setSlot, removeGarment } = useAtelier();
-  const [selected, setSelected] = useState<Garment | null>(null);
+  const {
+    garments,
+    myGarments,
+    setSlot,
+    updateGarment,
+    removeGarment,
+    fitOverrides,
+    updateFit,
+  } = useAtelier();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const selected: Garment | null = selectedId ? garments.find((g) => g.id === selectedId) || null : null;
   const isMine = (id: string) => myGarments.some((g) => g.id === id);
+
+  const handleSetCategory = async (g: Garment, category: GarmentCategory) => {
+    if (!isMine(g.id)) return;
+    await updateGarment(g.id, { category });
+  };
+
+  const handleSetSilhouette = async (g: Garment, silhouette: GarmentSilhouette) => {
+    const baseFit = fitOverrides[g.id] || g.fitAdjust || { scale: 1, offsetX: 0, offsetY: 0, tuck: false };
+    updateFit(g.id, { ...baseFit, silhouette });
+    if (isMine(g.id)) {
+      await updateGarment(g.id, { silhouette });
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -56,7 +99,7 @@ export default function ClosetScreen() {
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railRow}>
                 {items.map((g) => (
-                  <Pressable key={g.id} style={styles.floatTile} onPress={() => setSelected(g)}>
+                  <Pressable key={g.id} style={styles.floatTile} onPress={() => setSelectedId(g.id)}>
                     <Image source={{ uri: g.cutoutUrl }} style={styles.floatImg} resizeMode="contain" />
                     <Text style={styles.floatName} numberOfLines={1}>
                       {g.title}
@@ -73,45 +116,87 @@ export default function ClosetScreen() {
         })}
       </ScrollView>
 
-      <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setSelected(null)}>
-          <View style={styles.sheet}>
-            {selected && (
-              <>
-                <Image source={{ uri: selected.cutoutUrl }} style={styles.sheetImg} resizeMode="contain" />
-                <Text style={styles.eyebrow}>
-                  {selected.brand.toUpperCase()} · {selected.category.toUpperCase()}
-                </Text>
-                <Text style={styles.sheetTitle}>{selected.title}</Text>
-                <Text style={styles.sheetSub}>
-                  {selected.colorName} · {selected.season}
-                </Text>
-                <View style={styles.sheetActions}>
-                  <Pressable
-                    style={[styles.primaryBtn, { flex: 1 }]}
-                    onPress={() => {
-                      setSlot(selected.category, selected);
-                      setSelected(null);
-                      router.push('/(tabs)');
-                    }}
-                  >
-                    <Text style={styles.primaryBtnText}>Wear Now</Text>
-                  </Pressable>
+      <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelectedId(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setSelectedId(null)}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            {selected && (() => {
+              const currentSil = inferGarmentSilhouette(selected, fitOverrides[selected.id]);
+              return (
+                <>
+                  <Image source={{ uri: selected.cutoutUrl }} style={styles.sheetImg} resizeMode="contain" />
+                  <Text style={styles.eyebrow}>
+                    {selected.brand.toUpperCase()} · {selected.category.toUpperCase()} · {currentSil.toUpperCase()}
+                  </Text>
+                  <Text style={styles.sheetTitle}>{selected.title}</Text>
+                  <Text style={styles.sheetSub}>
+                    {selected.colorName} · {selected.season}
+                  </Text>
+
+                  <View style={styles.editBlock}>
+                    <Text style={styles.editLabel}>SILHOUETTE / SHAPE</Text>
+                    <View style={styles.pillRow}>
+                      {SILHOUETTE_OPTIONS.map((opt) => {
+                        const active = currentSil === opt.id;
+                        return (
+                          <Pressable
+                            key={opt.id}
+                            style={[styles.chip, active && styles.chipActive]}
+                            onPress={() => handleSetSilhouette(selected, opt.id)}
+                          >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt.label}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
                   {isMine(selected.id) && (
+                    <View style={styles.editBlock}>
+                      <Text style={styles.editLabel}>CATEGORY</Text>
+                      <View style={styles.pillRow}>
+                        {ALL_CATEGORIES.map((cat) => {
+                          const active = selected.category === cat.id;
+                          return (
+                            <Pressable
+                              key={cat.id}
+                              style={[styles.chip, active && styles.chipActive]}
+                              onPress={() => handleSetCategory(selected, cat.id)}
+                            >
+                              <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.sheetActions}>
                     <Pressable
-                      style={styles.deleteBtn}
-                      onPress={async () => {
-                        await removeGarment(selected.id);
-                        setSelected(null);
+                      style={[styles.primaryBtn, { flex: 1 }]}
+                      onPress={() => {
+                        setSlot(selected.category, selected);
+                        setSelectedId(null);
+                        router.push('/(tabs)');
                       }}
                     >
-                      <Ionicons name="trash-outline" size={18} color={COLORS.warn} />
+                      <Text style={styles.primaryBtnText}>Wear Now</Text>
                     </Pressable>
-                  )}
-                </View>
-              </>
-            )}
-          </View>
+                    {isMine(selected.id) && (
+                      <Pressable
+                        style={styles.deleteBtn}
+                        onPress={async () => {
+                          await removeGarment(selected.id);
+                          setSelectedId(null);
+                        }}
+                      >
+                        <Ionicons name="trash-outline" size={18} color={COLORS.warn} />
+                      </Pressable>
+                    )}
+                  </View>
+                </>
+              );
+            })()}
+          </Pressable>
         </Pressable>
       </Modal>
     </SafeAreaView>
@@ -171,9 +256,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  sheetImg: { width: 180, height: 220, marginBottom: 6 },
-  sheetTitle: { fontSize: 22, fontWeight: '400', color: COLORS.ink, textAlign: 'center' },
+  sheetImg: { width: 148, height: 180, marginBottom: 4 },
+  sheetTitle: { fontSize: 21, fontWeight: '400', color: COLORS.ink, textAlign: 'center' },
   sheetSub: { fontSize: 13, color: COLORS.inkSecondary },
+  editBlock: {
+    width: '100%',
+    gap: 6,
+    marginTop: 8,
+  },
+  editLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    letterSpacing: 1.4,
+    color: COLORS.inkMuted,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: 'rgba(18,18,17,0.06)',
+  },
+  chipActive: {
+    backgroundColor: COLORS.ink,
+  },
+  chipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: COLORS.inkSecondary,
+  },
+  chipTextActive: {
+    color: '#FFFFFF',
+  },
   sheetActions: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 14 },
   primaryBtn: {
     height: 44,

@@ -7,11 +7,24 @@ export type GarmentCategory =
   | 'headwear'
   | 'accessory';
 
+export type GarmentSilhouette =
+  | 'fitted'
+  | 'tailored'
+  | 'relaxed'
+  | 'oversized'
+  | 'baggy'
+  | 'wide-leg'
+  | 'cropped';
+
+export type GarmentLength = 'cropped' | 'regular' | 'long' | 'full-puddle';
+
 export interface FitAdjust {
   scale: number;
   offsetX: number;
   offsetY: number;
   tuck: boolean;
+  silhouette?: GarmentSilhouette;
+  lengthStyle?: GarmentLength;
 }
 
 export interface ModelLandmarks {
@@ -53,6 +66,8 @@ export interface Garment {
   cutoutUrl: string;
   originalUrl: string;
   pressedScore: number;
+  silhouette?: GarmentSilhouette;
+  lengthStyle?: GarmentLength;
   fitAdjust: FitAdjust;
   isPublic: boolean;
   isFeatured: boolean;
@@ -76,6 +91,15 @@ export interface Lookbook {
   occasion: string;
   stylistNote: string;
   garmentIds: string[];
+}
+
+export interface SavedLook {
+  id: string;
+  title: string;
+  createdAt: number;
+  garmentIds: string[];
+  aiRenderUrl?: string;
+  modelPhotoUrl?: string;
 }
 
 export interface ModelValidationCheck {

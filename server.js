@@ -6,7 +6,13 @@ import net from 'node:net';
 import path from 'node:path';
 import fs from 'node:fs';
 import { processGarmentImage, processGarmentBuffer, processModelImage, validateModelImage } from './lib/garmentProcessor.js';
-import { composeOutfits, geminiAnalyzeGarment, runVirtualTryOn } from './lib/aiEngine.js';
+import {
+  composeOutfits,
+  geminiAnalyzeGarment,
+  geminiCutoutGarment,
+  geminiValidateModelPhoto,
+  runVirtualTryOn,
+} from './lib/aiEngine.js';
 import {
   initStorage,
   getStorageInfo,
@@ -121,30 +127,45 @@ app.get('/api/catalog/public', async (req, res) => {
   }
 });
 
-// 2. AI Garment Background Removal & Pressing Studio
+// 2. AI Garment Background Removal & Pressing Studio (Nano Banana + Sharp alpha cutout)
 app.post('/api/ai/press-garment', async (req, res) => {
   try {
-    const { imageBase64, alreadyCutout, pressStrength, brightnessBoost, categoryHint, tolerance } = req.body || {};
+    const { imageBase64, alreadyCutout, pressStrength, brightnessBoost, categoryHint, tolerance, skipAiCutout } = req.body || {};
     if (!imageBase64) return res.status(400).json({ error: 'imageBase64 is required' });
 
-    const processed = await processGarmentImage({
-      imageBase64,
-      alreadyCutout,
-      pressStrength,
-      brightnessBoost,
-      categoryHint,
-      tolerance,
-    });
-
-    const geminiKey = req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '';
+    const geminiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
+    let workingImage = imageBase64;
+    let aiCutoutModel = null;
     let aiMeta = null;
-    if (geminiKey) {
-      aiMeta = await geminiAnalyzeGarment(processed.cutoutUrl, String(geminiKey)).catch(() => null);
+
+    if (geminiKey && !alreadyCutout && !skipAiCutout) {
+      const [cutoutRes, metaRes] = await Promise.all([
+        geminiCutoutGarment(imageBase64, geminiKey, categoryHint || '').catch(() => null),
+        geminiAnalyzeGarment(imageBase64, geminiKey).catch(() => null),
+      ]);
+      aiMeta = metaRes;
+      if (cutoutRes?.ok && cutoutRes.imageBase64) {
+        workingImage = cutoutRes.imageBase64;
+        aiCutoutModel = cutoutRes.model;
+      }
+    } else if (geminiKey) {
+      aiMeta = await geminiAnalyzeGarment(imageBase64, geminiKey).catch(() => null);
     }
+
+    const processed = await processGarmentImage({
+      imageBase64: workingImage,
+      alreadyCutout,
+      pressStrength: aiCutoutModel ? 12 : pressStrength,
+      brightnessBoost: aiCutoutModel ? 1.0 : brightnessBoost,
+      categoryHint: aiMeta?.category || categoryHint,
+      tolerance: aiCutoutModel ? 22 : tolerance,
+    });
 
     res.json({
       ok: true,
       ...processed,
+      category: aiMeta?.category || processed.category,
+      aiCutoutModel,
       aiMeta,
     });
   } catch (err) {
@@ -153,7 +174,7 @@ app.post('/api/ai/press-garment', async (req, res) => {
   }
 });
 
-// 3. User Model photo optimization & validation
+// 3. User Model photo optimization & validation (Gemini Vision + Sharp resolution)
 app.post('/api/ai/process-model', async (req, res) => {
   try {
     const { imageBase64 } = req.body || {};
@@ -170,8 +191,81 @@ app.post('/api/ai/validate-model', async (req, res) => {
   try {
     const { imageBase64 } = req.body || {};
     if (!imageBase64) return res.status(400).json({ ok: false, error: 'imageBase64 is required' });
-    const result = await validateModelImage({ imageBase64 });
-    res.json({ ok: true, ...result });
+    const geminiKey = String(req.headers['x-gemini-api-key'] || process.env.GEMINI_API_KEY || '').trim();
+
+    const [sharpResult, vision] = await Promise.all([
+      validateModelImage({ imageBase64 }),
+      geminiKey ? geminiValidateModelPhoto(imageBase64, geminiKey).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    if (vision && typeof vision.personDetected === 'boolean') {
+      const resCheck = sharpResult.checks.find((c) => c.id === 'resolution') || {
+        id: 'resolution',
+        label: 'Crisp resolution & sharpness',
+        passed: true,
+        detail: 'Resolution verified',
+      };
+      const silhouettePassed = Boolean(vision.personDetected && vision.fullBodyVisible);
+      const framingPassed = Boolean(vision.personDetected && vision.standingUpright && vision.wellCentered);
+      const lightingPassed = Boolean(vision.lightingGood && vision.sharpFocus);
+
+      const checks = [
+        resCheck,
+        {
+          id: 'framing',
+          label: 'Standing pose & vertical framing',
+          passed: framingPassed,
+          detail: vision.framingDetail || (framingPassed ? 'Upright full-body portrait framing' : 'Stand upright facing the camera in portrait orientation.'),
+        },
+        {
+          id: 'lighting',
+          label: 'Even natural lighting & focus',
+          passed: lightingPassed,
+          detail: vision.lightingDetail || (lightingPassed ? 'Clear focus and balanced lighting' : 'Improve room lighting and keep the camera steady.'),
+        },
+        {
+          id: 'silhouette',
+          label: 'Full-body person visible (head to toe)',
+          passed: silhouettePassed,
+          detail:
+            vision.silhouetteDetail ||
+            (silhouettePassed
+              ? 'Full person detected from head to shoes'
+              : 'Step back so your full body from head to feet is visible in frame.'),
+        },
+      ];
+
+      const passedCount = checks.filter((c) => c.passed).length;
+      const valid = passedCount === checks.length;
+      const score = Math.round((passedCount / checks.length) * 100);
+      const clamp01 = (n, min, max, fallback) =>
+        typeof n === 'number' && Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+      const lm = vision.landmarks || {};
+      const mergedLandmarks = {
+        headTopY: clamp01(lm.headTopY, 0.02, 0.25, sharpResult.processed?.landmarks?.headTopY ?? 0.06),
+        chinY: clamp01(lm.chinY, 0.08, 0.35, sharpResult.processed?.landmarks?.chinY ?? 0.17),
+        shoulderY: clamp01(lm.shoulderY, 0.12, 0.42, sharpResult.processed?.landmarks?.shoulderY ?? 0.22),
+        waistY: clamp01(lm.waistY, 0.30, 0.65, sharpResult.processed?.landmarks?.waistY ?? 0.44),
+        hipY: clamp01(lm.hipY, 0.38, 0.72, sharpResult.processed?.landmarks?.hipY ?? 0.54),
+        ankleY: clamp01(lm.ankleY, 0.70, 0.98, sharpResult.processed?.landmarks?.ankleY ?? 0.90),
+        shoulderWidthRatio: clamp01(lm.shoulderWidthRatio, 0.18, 0.52, sharpResult.processed?.landmarks?.shoulderWidthRatio ?? 0.30),
+        centerX: clamp01(lm.centerX, 0.30, 0.70, sharpResult.processed?.landmarks?.centerX ?? 0.50),
+      };
+
+      return res.json({
+        ok: true,
+        valid,
+        score,
+        visionModel: vision.model,
+        summary: valid
+          ? 'Full-body photo verified by Gemini Vision — ready for virtual try-on.'
+          : `${checks.length - passedCount} adjustment${checks.length - passedCount === 1 ? '' : 's'} needed for accurate try-on.`,
+        checks,
+        processed: sharpResult.processed ? { ...sharpResult.processed, landmarks: mergedLandmarks } : null,
+      });
+    }
+
+    res.json({ ok: true, ...sharpResult });
   } catch (err) {
     console.error('[validate-model]', err);
     res.status(500).json({ ok: false, error: err.message || 'Model validation failed' });

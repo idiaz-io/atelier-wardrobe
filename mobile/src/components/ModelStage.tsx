@@ -2,6 +2,7 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { COLORS } from '../constants/theme';
+import { resolveGarmentFit, resolveOutfitLayerOrder } from '../utils/outfitLogic';
 import type { FitAdjust, Garment, GarmentCategory, UserModel } from '../types';
 
 interface ModelStageProps {
@@ -32,32 +33,101 @@ export function ModelStage({
   const activeBottom = equipped.bottom || null;
 
   const getStyle = (g: Garment) => {
-    const fit = fitOverrides[g.id] || g.fitAdjust || { scale: 1, offsetX: 0, offsetY: 0, tuck: false };
-    const cx = lm.centerX * stageW + (fit.offsetX || 0) * stageW;
-    const scale = fit.scale || 1;
-    const title = (g.title || '').toLowerCase();
-    const isLongCoat = g.category === 'outerwear' && /trench|long|overcoat|maxi|duster/.test(title);
-    const isBlazer = g.category === 'outerwear' && /blazer/.test(title);
-    const isSkirt = g.category === 'bottom' && /skirt/.test(title);
+    const fit = resolveGarmentFit(g, equipped, fitOverrides);
+    const cx = lm.centerX * stageW + fit.offsetX * stageW;
+    const scale = fit.scale;
 
     if (g.category === 'headwear') {
       const w = sw * 0.56 * scale;
       return { width: w, height: w * 0.72, left: cx - w / 2, top: lm.headTopY * stageHeight - w * 0.42 + fit.offsetY * stageHeight };
     }
     if (g.category === 'outerwear') {
-      const w = sw * (isLongCoat ? 2.15 : isBlazer ? 1.88 : 1.94) * scale;
-      const h = (isLongCoat ? (lm.ankleY - lm.shoulderY) * stageHeight * 0.98 : isBlazer ? torsoH * 1.98 : torsoH * 1.66) * scale;
+      const volMult =
+        fit.silhouette === 'baggy' || fit.silhouette === 'oversized'
+          ? 1.15
+          : fit.silhouette === 'relaxed'
+            ? 1.05
+            : fit.silhouette === 'fitted'
+              ? 0.9
+              : 1.0;
+      const baseW = fit.isLongCoat ? 2.15 : fit.isBlazer ? 1.88 : 1.94;
+      const w = sw * baseW * volMult * scale;
+      const baseH = fit.isLongCoat
+        ? (lm.ankleY - lm.shoulderY) * stageHeight * 0.98
+        : fit.silhouette === 'cropped'
+          ? torsoH * 1.42
+          : fit.isBlazer
+            ? torsoH * 1.98
+            : torsoH * (fit.isBaggyOrWide ? 1.78 : 1.66);
+      const h = baseH * scale;
       return { width: w, height: h, left: cx - w / 2, top: lm.shoulderY * stageHeight - stageHeight * 0.118 + fit.offsetY * stageHeight };
     }
+    if (g.category === 'dress') {
+      const w = sw * (fit.isBaggyOrWide ? 2.08 : fit.silhouette === 'fitted' ? 1.56 : 1.78) * scale;
+      const lenRatio = fit.lengthStyle === 'cropped' ? 0.68 : fit.lengthStyle === 'long' ? 0.96 : 0.84;
+      const h = (lm.ankleY - lm.shoulderY) * stageHeight * lenRatio * scale;
+      return { width: w, height: h, left: cx - w / 2, top: lm.shoulderY * stageHeight - stageHeight * 0.095 + fit.offsetY * stageHeight };
+    }
     if (g.category === 'top') {
-      const mult = equipped.outerwear ? 1.18 : 1.62;
-      const w = sw * mult * scale;
-      const h = torsoH * (fit.tuck ? 1.44 : 1.62) * scale;
+      const baseMult =
+        fit.silhouette === 'baggy' || fit.silhouette === 'oversized'
+          ? equipped.outerwear
+            ? 1.32
+            : 1.94
+          : fit.silhouette === 'relaxed'
+            ? equipped.outerwear
+              ? 1.24
+              : 1.72
+            : fit.silhouette === 'fitted'
+              ? equipped.outerwear
+                ? 1.12
+                : 1.46
+              : equipped.outerwear
+                ? 1.18
+                : 1.62;
+      const w = sw * baseMult * scale;
+      const hMult =
+        fit.silhouette === 'cropped'
+          ? 1.18
+          : fit.tuck
+            ? 1.42
+            : fit.isBaggyOrWide
+              ? 1.82
+              : 1.62;
+      const h = torsoH * hMult * scale;
       return { width: w, height: h, left: cx - w / 2, top: lm.shoulderY * stageHeight - stageHeight * 0.088 + fit.offsetY * stageHeight };
     }
     if (g.category === 'bottom') {
-      const w = sw * (isSkirt ? 1.62 : 1.70) * scale;
-      const h = legsH * (isSkirt ? 0.98 : 1.28) * scale;
+      if (fit.isShorts) {
+        const w = sw * (fit.isBaggyOrWide ? 1.84 : 1.56) * scale;
+        const h = legsH * 0.62 * scale;
+        return { width: w, height: h, left: cx - w / 2, top: lm.waistY * stageHeight - stageHeight * 0.075 + fit.offsetY * stageHeight };
+      }
+      if (fit.isSkirt) {
+        const w = sw * (fit.isBaggyOrWide ? 1.88 : 1.62) * scale;
+        const h = legsH * (fit.lengthStyle === 'long' ? 1.12 : fit.lengthStyle === 'cropped' ? 0.68 : 0.98) * scale;
+        return { width: w, height: h, left: cx - w / 2, top: lm.waistY * stageHeight - stageHeight * 0.082 + fit.offsetY * stageHeight };
+      }
+      const wMult =
+        fit.silhouette === 'baggy'
+          ? 2.18
+          : fit.silhouette === 'wide-leg' || fit.silhouette === 'oversized'
+            ? 2.02
+            : fit.silhouette === 'relaxed'
+              ? 1.78
+              : fit.silhouette === 'fitted'
+                ? 1.48
+                : 1.66;
+      const hMult =
+        fit.lengthStyle === 'full-puddle' || fit.silhouette === 'baggy'
+          ? 1.38
+          : fit.silhouette === 'wide-leg'
+            ? 1.34
+            : fit.lengthStyle === 'cropped'
+              ? 1.16
+              : 1.28;
+      const w = sw * wMult * scale;
+      const h = legsH * hMult * scale;
       return { width: w, height: h, left: cx - w / 2, top: lm.waistY * stageHeight - stageHeight * 0.086 + fit.offsetY * stageHeight };
     }
     if (g.category === 'footwear') {
@@ -68,7 +138,7 @@ export function ModelStage({
     return { width: w, height: w * 1.1, left: cx - w / 2 + sw * 0.78, top: lm.waistY * stageHeight - w * 0.12 + fit.offsetY * stageHeight };
   };
 
-  const layerOrder: GarmentCategory[] = ['bottom', 'footwear', 'top', 'dress', 'outerwear', 'headwear', 'accessory'];
+  const layerOrder = resolveOutfitLayerOrder(equipped, fitOverrides);
 
   return (
     <View style={[styles.wrap, { height: stageHeight }]}>

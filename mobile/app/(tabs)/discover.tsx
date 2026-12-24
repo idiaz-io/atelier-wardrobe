@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { GeminiKeyBar } from '../../src/components/GeminiKeyBar';
 import { useAtelier } from '../../src/context/AtelierContext';
 import { COLORS, RADII } from '../../src/constants/theme';
 
@@ -89,27 +90,29 @@ export default function DiscoverScreen() {
         )}
 
         <View style={styles.settingsBox}>
-          <Text style={styles.eyebrow}>AI TRY-ON SETUP (SESSION ONLY)</Text>
+          <Text style={styles.eyebrow}>AI ENGINE · SAVED ON DEVICE</Text>
           <View style={styles.providerRow}>
-            <Pressable
-              style={[styles.pill, aiProvider === 'huggingface' && styles.pillActive]}
-              onPress={() => setAiProvider('huggingface')}
-            >
-              <Text style={[styles.pillText, aiProvider === 'huggingface' && styles.pillTextActive]}>
-                Free (FLUX 3)
-              </Text>
-            </Pressable>
             <Pressable
               style={[styles.pill, aiProvider === 'gemini' && styles.pillActive]}
               onPress={() => setAiProvider('gemini')}
             >
               <Text style={[styles.pillText, aiProvider === 'gemini' && styles.pillTextActive]}>
-                Gemini (Ultra / Paid)
+                Gemini (Nano Banana)
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[styles.pill, aiProvider === 'huggingface' && styles.pillActive]}
+              onPress={() => setAiProvider('huggingface')}
+            >
+              <Text style={[styles.pillText, aiProvider === 'huggingface' && styles.pillTextActive]}>
+                Hugging Face (FLUX)
               </Text>
             </Pressable>
           </View>
 
-          {aiProvider === 'huggingface' ? (
+          <GeminiKeyBar />
+
+          {aiProvider === 'huggingface' && (
             <TextInput
               style={styles.input}
               placeholder="Hugging Face read token (hf_…)"
@@ -117,15 +120,6 @@ export default function DiscoverScreen() {
               secureTextEntry
               value={hfToken}
               onChangeText={setHfToken}
-            />
-          ) : (
-            <TextInput
-              style={styles.input}
-              placeholder="Gemini API key (AIza…)"
-              placeholderTextColor={COLORS.inkMuted}
-              secureTextEntry
-              value={geminiApiKey}
-              onChangeText={setGeminiApiKey}
             />
           )}
 

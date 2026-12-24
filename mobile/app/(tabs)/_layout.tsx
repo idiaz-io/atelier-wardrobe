@@ -14,7 +14,7 @@ const TAB_META: Record<
   discover: { label: 'Discover', activeIcon: 'compass', inactiveIcon: 'compass-outline' },
 };
 
-function FloatingGlassTabBar({ state, navigation }: any) {
+function FloatingGlassTabBar({ state, emitter, navigateToTab, navigation }: any) {
   return (
     <View style={styles.outerDock} pointerEvents="box-none">
       <View style={styles.pillContainer}>
@@ -28,13 +28,23 @@ function FloatingGlassTabBar({ state, navigation }: any) {
               inactiveIcon: 'ellipse-outline',
             };
             const onPress = () => {
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) {
-                navigation.navigate(route.name);
+              const event = emitter?.emit
+                ? emitter.emit({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  })
+                : navigation?.emit?.({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  });
+              if (!focused && !event?.defaultPrevented) {
+                if (typeof navigateToTab === 'function') {
+                  navigateToTab(route.key);
+                } else {
+                  navigation?.navigate?.(route.name);
+                }
               }
             };
             return (
@@ -42,6 +52,7 @@ function FloatingGlassTabBar({ state, navigation }: any) {
                 key={route.key}
                 onPress={onPress}
                 accessibilityRole="tab"
+                accessibilityLabel={meta.label}
                 accessibilityState={{ selected: focused }}
                 style={[styles.tabBtn, focused && styles.tabBtnActive]}
               >
@@ -65,10 +76,12 @@ function FloatingGlassTabBar({ state, navigation }: any) {
   );
 }
 
+const renderTabBar = (props: any) => <FloatingGlassTabBar {...props} />;
+
 export default function TabsLayout() {
   return (
     <Tabs
-      tabBar={(props) => <FloatingGlassTabBar {...props} />}
+      tabBar={renderTabBar}
       screenOptions={{
         headerShown: false,
       }}

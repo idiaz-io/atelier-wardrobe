@@ -9,15 +9,22 @@ import {
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as Haptics from 'expo-haptics';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADII } from '../constants/theme';
 
+export interface CapturedPhotoMeta {
+  width?: number;
+  height?: number;
+}
+
 interface CameraScannerProps {
   mode: 'model' | 'garment';
   busy?: boolean;
-  onCaptureDataUrl: (dataUrl: string, label: string) => void;
+  busyLabel?: string;
+  onCaptureDataUrl: (dataUrl: string, label: string, meta?: CapturedPhotoMeta) => void;
   onUseDemo?: () => void;
   demoLabel?: string;
 }
@@ -25,6 +32,7 @@ interface CameraScannerProps {
 export function CameraScanner({
   mode,
   busy = false,
+  busyLabel,
   onCaptureDataUrl,
   onUseDemo,
   demoLabel,
@@ -52,16 +60,53 @@ export function CameraScanner({
     return () => clearTimeout(t);
   }, [countdown]);
 
+  const normalizeCapturedAsset = async (
+    uri: string | undefined,
+    fallbackBase64: string | undefined,
+    fallbackMime: string,
+    origWidth?: number,
+    origHeight?: number
+  ): Promise<string | null> => {
+    if (uri && Platform.OS !== 'web') {
+      try {
+        const actions: ImageManipulator.Action[] = [];
+        if (origWidth && origWidth > 1200) {
+          actions.push({ resize: { width: 1200 } });
+        } else if (!origWidth) {
+          actions.push({ resize: { width: 1200 } });
+        }
+        const manipulated = await ImageManipulator.manipulateAsync(uri, actions, {
+          compress: 0.82,
+          format: ImageManipulator.SaveFormat.JPEG,
+          base64: true,
+        });
+        if (manipulated.base64) {
+          return `data:image/jpeg;base64,${manipulated.base64}`;
+        }
+      } catch {
+        // fall through to original base64
+      }
+    }
+    if (fallbackBase64) {
+      return `data:${fallbackMime};base64,${fallbackBase64}`;
+    }
+    return null;
+  };
+
   const takePhotoNow = async () => {
     if (!camRef.current || busy) return;
     try {
       if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const pic = await camRef.current.takePictureAsync({
         base64: true,
-        quality: 0.82,
+        quality: 0.8,
       });
-      if (pic?.base64) {
-        onCaptureDataUrl(`data:image/jpeg;base64,${pic.base64}`, mode === 'model' ? 'My Photo' : 'Scanned Piece');
+      const dataUrl = await normalizeCapturedAsset(pic?.uri, pic?.base64, 'image/jpeg', pic?.width, pic?.height);
+      if (dataUrl) {
+        onCaptureDataUrl(dataUrl, mode === 'model' ? 'My Photo' : 'Scanned Piece', {
+          width: pic?.width,
+          height: pic?.height,
+        });
       }
     } catch {
       // ignore cancelled capture
@@ -80,12 +125,19 @@ export function CameraScanner({
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       base64: true,
-      quality: 0.85,
+      quality: 0.82,
       allowsEditing: false,
     });
-    if (!result.canceled && result.assets[0]?.base64) {
-      const mime = result.assets[0].mimeType || 'image/jpeg';
-      onCaptureDataUrl(`data:${mime};base64,${result.assets[0].base64}`, mode === 'model' ? 'My Photo' : 'Library Garment');
+    const asset = !result.canceled ? result.assets[0] : null;
+    if (asset) {
+      const mime = asset.mimeType || 'image/jpeg';
+      const dataUrl = await normalizeCapturedAsset(asset.uri, asset.base64 || undefined, mime, asset.width, asset.height);
+      if (dataUrl) {
+        onCaptureDataUrl(dataUrl, mode === 'model' ? 'My Photo' : 'Library Garment', {
+          width: asset.width,
+          height: asset.height,
+        });
+      }
     }
   };
 
@@ -181,7 +233,7 @@ export function CameraScanner({
           <View style={styles.busyOverlay}>
             <ActivityIndicator size="large" color="#FFFFFF" />
             <Text style={styles.busyText}>
-              {mode === 'model' ? 'Checking photo quality…' : 'Cutting out & pressing…'}
+              {busyLabel || (mode === 'model' ? 'Checking full-body photo…' : 'Cutting out & pressing…')}
             </Text>
           </View>
         )}

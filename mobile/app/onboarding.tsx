@@ -12,11 +12,22 @@ import { useRouter } from 'expo-router';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { BrandMark } from '../src/components/BrandMark';
-import { CameraScanner } from '../src/components/CameraScanner';
+import { CameraScanner, type CapturedPhotoMeta } from '../src/components/CameraScanner';
+import {
+  DetectedGarmentsPicker,
+  type ItemCutStatus,
+} from '../src/components/DetectedGarmentsPicker';
+import { GeminiKeyBar } from '../src/components/GeminiKeyBar';
 import { ModelStage } from '../src/components/ModelStage';
 import { useAtelier } from '../src/context/AtelierContext';
 import { API_BASE_URL, COLORS, RADII } from '../src/constants/theme';
-import { pressGarmentPhoto, validateModelPhoto } from '../src/services/api';
+import {
+  cleanModelBackdrop,
+  detectGarmentsInPhoto,
+  pressGarmentPhoto,
+  validateModelPhoto,
+  type DetectedGarmentCandidate,
+} from '../src/services/api';
 import type { Garment, GarmentCategory, ModelValidationResult } from '../src/types';
 
 export default function OnboardingScreen() {
@@ -35,7 +46,12 @@ export default function OnboardingScreen() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState('');
   const [validation, setValidation] = useState<ModelValidationResult | null>(null);
+  const [capturedModelRaw, setCapturedModelRaw] = useState<string | null>(null);
+  const [pendingSourcePhoto, setPendingSourcePhoto] = useState<string | null>(null);
+  const [detectedItems, setDetectedItems] = useState<DetectedGarmentCandidate[]>([]);
+  const [itemStatuses, setItemStatuses] = useState<Record<string, ItemCutStatus>>({});
   const [notice, setNotice] = useState('');
 
   const finish = async () => {
@@ -43,11 +59,18 @@ export default function OnboardingScreen() {
     router.replace('/(tabs)');
   };
 
-  const handleModelCapture = async (dataUrl: string, label: string) => {
+  const handleModelCapture = async (dataUrl: string, label: string, meta?: CapturedPhotoMeta) => {
     setBusy(true);
+    setBusyLabel(geminiApiKey ? 'Checking full-body framing with Gemini Vision…' : 'Checking photo quality…');
     setNotice('');
+    setCapturedModelRaw(dataUrl);
     try {
-      const res = await validateModelPhoto(dataUrl);
+      const res = await validateModelPhoto(dataUrl, {
+        geminiApiKey: geminiApiKey || undefined,
+        width: meta?.width,
+        height: meta?.height,
+        onProgress: setBusyLabel,
+      });
       setValidation(res);
       if (res.processed) {
         await saveModel({
@@ -64,6 +87,26 @@ export default function OnboardingScreen() {
       setNotice(err instanceof Error ? err.message : 'Unable to check photo.');
     } finally {
       setBusy(false);
+      setBusyLabel('');
+    }
+  };
+
+  const handleCleanBackdrop = async () => {
+    const source = capturedModelRaw || model.photoUrl;
+    if (!geminiApiKey || !source) return;
+    setBusy(true);
+    setBusyLabel('Cutting you out & building studio model with Nano Banana…');
+    try {
+      const res = await cleanModelBackdrop(source, geminiApiKey, setBusyLabel);
+      if (res.ok) {
+        await saveModel({ ...model, photoUrl: res.photoUrl, landmarks: res.landmarks });
+        setNotice(`Studio model cutout regenerated (${res.model}).`);
+      } else {
+        setNotice(res.message);
+      }
+    } finally {
+      setBusy(false);
+      setBusyLabel('');
     }
   };
 
@@ -86,45 +129,122 @@ export default function OnboardingScreen() {
     });
   };
 
+  const cutAndAddPiece = async (
+    sourceDataUrl: string,
+    fallbackLabel: string,
+    target?: DetectedGarmentCandidate
+  ) => {
+    const res = await pressGarmentPhoto({
+      imageBase64: sourceDataUrl,
+      pressStrength: 62,
+      geminiApiKey: geminiApiKey || undefined,
+      targetItem: target,
+    });
+    const cat = (target?.category || res.category || 'outerwear') as GarmentCategory;
+    const piece: Garment = {
+      id: `scan_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      ownerId: 'local',
+      creatorHandle: 'me',
+      title: target?.title || res.aiMeta?.title || fallbackLabel,
+      brand: target?.brand || res.aiMeta?.brand || 'My Closet',
+      category: cat,
+      colorHex: target?.colorHex || res.dominantColorHex || '#62684B',
+      colorName: target?.colorName || res.dominantColorName || 'Olive',
+      season: target?.season || res.aiMeta?.season || 'All-Season',
+      priceUsd: 0,
+      storeName: 'Personal Closet',
+      sourceUrl: '',
+      size: 'M',
+      fitNotes: target?.fitNotes || res.aiMeta?.fitNotes || 'Scanned on mobile.',
+      cutoutUrl: res.cutoutUrl,
+      originalUrl: '',
+      pressedScore: res.pressedScore || 98,
+      silhouette: target?.silhouette || res.aiMeta?.silhouette,
+      lengthStyle: target?.lengthStyle || res.aiMeta?.lengthStyle,
+      fitAdjust: res.fitAdjust || { scale: 1, offsetX: 0, offsetY: 0, tuck: cat === 'top' },
+      isPublic: false,
+      isFeatured: false,
+      isWishlist: false,
+    };
+    await addGarment(piece);
+    return { piece, usedNanoBanana: Boolean(res.usedNanoBanana) };
+  };
+
+  const handleAddSelectedDetected = async (selected: DetectedGarmentCandidate[]) => {
+    if (!pendingSourcePhoto || !selected.length) return;
+    setBusy(true);
+    setNotice('');
+    let addedCount = 0;
+    let failedCount = 0;
+    try {
+      for (let i = 0; i < selected.length; i++) {
+        const item = selected[i];
+        setBusyLabel(`Cutting out ${i + 1} of ${selected.length}: ${item.title}…`);
+        setItemStatuses((prev) => ({ ...prev, [item.id]: 'processing' }));
+        try {
+          await cutAndAddPiece(pendingSourcePhoto, item.title, item);
+          addedCount++;
+          setItemStatuses((prev) => ({ ...prev, [item.id]: 'added' }));
+        } catch {
+          failedCount++;
+          setItemStatuses((prev) => ({ ...prev, [item.id]: 'error' }));
+        }
+      }
+      if (addedCount > 0 && failedCount === 0) {
+        setNotice(`Added ${addedCount} ${addedCount === 1 ? 'piece' : 'pieces'} to your closet.`);
+      } else if (addedCount > 0) {
+        setNotice(`Added ${addedCount}; ${failedCount} failed — tap any failed item to retry.`);
+      } else {
+        setNotice('Could not cut out the selected pieces.');
+      }
+    } finally {
+      setBusy(false);
+      setBusyLabel('');
+    }
+  };
+
   const handleGarmentCapture = async (dataUrl: string, label: string) => {
     setBusy(true);
-    setNotice('Removing background & pressing creases…');
+    setDetectedItems([]);
+    setPendingSourcePhoto(null);
+    setItemStatuses({});
+    setNotice('');
     try {
-      const res = await pressGarmentPhoto({
-        imageBase64: dataUrl,
-        pressStrength: 62,
-        geminiApiKey: geminiApiKey || undefined,
-      });
-      const cat = (res.category || 'outerwear') as GarmentCategory;
-      const piece: Garment = {
-        id: `scan_${Date.now()}`,
-        ownerId: 'local',
-        creatorHandle: 'me',
-        title: res.aiMeta?.title || label,
-        brand: res.aiMeta?.brand || 'My Closet',
-        category: cat,
-        colorHex: res.dominantColorHex || '#62684B',
-        colorName: res.dominantColorName || 'Olive',
-        season: 'All-Season',
-        priceUsd: 0,
-        storeName: 'Personal Closet',
-        sourceUrl: '',
-        size: 'M',
-        fitNotes: 'Scanned on mobile.',
-        cutoutUrl: res.cutoutUrl,
-        originalUrl: '',
-        pressedScore: res.pressedScore || 96,
-        fitAdjust: res.fitAdjust || { scale: 1, offsetX: 0, offsetY: 0, tuck: cat === 'top' },
-        isPublic: false,
-        isFeatured: false,
-        isWishlist: false,
-      };
-      await addGarment(piece);
-      setNotice(`Added "${piece.title}" to your closet.`);
+      if (geminiApiKey.trim()) {
+        setBusyLabel('Detecting all garments in photo…');
+        const detection = await detectGarmentsInPhoto(dataUrl, geminiApiKey);
+        if (detection.ok) {
+          if (detection.items.length === 0) {
+            setNotice('No clothing items detected in this photo — try framing the garment clearly.');
+            return;
+          }
+          if (detection.items.length > 1) {
+            setPendingSourcePhoto(dataUrl);
+            setDetectedItems(detection.items);
+            setNotice(`Found ${detection.items.length} garments — choose which ones to cut out and add.`);
+            return;
+          }
+          const sole = detection.items[0];
+          setBusyLabel(`Nano Banana cutting out "${sole.title}"…`);
+          const { piece } = await cutAndAddPiece(dataUrl, sole.title, sole);
+          setNotice(`Nano Banana cut out "${piece.title}" (${piece.category}) and added it to your closet.`);
+          return;
+        }
+      }
+
+      setBusyLabel(geminiApiKey ? 'Nano Banana cutting out & pressing garment…' : 'Removing background & pressing creases…');
+      setNotice(geminiApiKey ? 'Extracting studio cutout with Nano Banana…' : 'Removing background & pressing creases…');
+      const { piece, usedNanoBanana } = await cutAndAddPiece(dataUrl, label);
+      setNotice(
+        usedNanoBanana
+          ? `Nano Banana cut out "${piece.title}" (${piece.category}) and added it to your closet.`
+          : `Added "${piece.title}" to your closet. Connect your Gemini API key above for multi-item detection & Nano Banana cutouts.`
+      );
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Could not clean garment photo.');
     } finally {
       setBusy(false);
+      setBusyLabel('');
     }
   };
 
@@ -228,9 +348,12 @@ export default function OnboardingScreen() {
               Stand straight against a plain wall. We automatically check framing, lighting, sharpness, and visibility.
             </Text>
 
+            <GeminiKeyBar compact />
+
             <CameraScanner
               mode="model"
               busy={busy}
+              busyLabel={busyLabel}
               onCaptureDataUrl={handleModelCapture}
               onUseDemo={() => handlePickStudioModel(0)}
               demoLabel="Studio I"
@@ -252,6 +375,25 @@ export default function OnboardingScreen() {
 
             {validation && (
               <View style={styles.checksBox}>
+                {capturedModelRaw && (
+                  <View style={styles.modelPreviewRow}>
+                    <View style={styles.modelThumbStage}>
+                      <Image source={{ uri: model.photoUrl }} style={styles.modelThumb} resizeMode="contain" />
+                    </View>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Text style={styles.checkLabel}>
+                        {validation.valid ? 'Studio model cutout ready' : 'Review detected issues'}
+                      </Text>
+                      <Text style={styles.checkDetail}>{validation.summary}</Text>
+                      {geminiApiKey ? (
+                        <Pressable style={styles.cleanBtn} onPress={handleCleanBackdrop} disabled={busy}>
+                          <Ionicons name="sparkles" size={13} color="#FFFFFF" />
+                          <Text style={styles.cleanBtnText}>Re-cut Model</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </View>
+                )}
                 {validation.checks.map((c) => (
                   <View key={c.id} style={[styles.checkRow, c.passed ? styles.checkPass : styles.checkFail]}>
                     <Ionicons
@@ -287,13 +429,31 @@ export default function OnboardingScreen() {
               Snap clothes on a bed or hanger — ATELIER removes the background and smooths creases automatically.
             </Text>
 
+            <GeminiKeyBar compact />
+
             <CameraScanner
               mode="garment"
               busy={busy}
+              busyLabel={busyLabel}
               onCaptureDataUrl={handleGarmentCapture}
               onUseDemo={handleDemoJacket}
               demoLabel="Demo Jacket"
             />
+
+            {pendingSourcePhoto && detectedItems.length > 0 && (
+              <DetectedGarmentsPicker
+                sourceImageUrl={pendingSourcePhoto}
+                items={detectedItems}
+                busy={busy}
+                itemStatuses={itemStatuses}
+                onAddSelected={handleAddSelectedDetected}
+                onDismiss={() => {
+                  setDetectedItems([]);
+                  setPendingSourcePhoto(null);
+                  setItemStatuses({});
+                }}
+              />
+            )}
 
             {myGarments.length > 0 && (
               <View style={styles.tray}>
@@ -381,6 +541,37 @@ const styles = StyleSheet.create({
   checkFail: { borderColor: 'rgba(179,66,53,0.28)' },
   checkLabel: { fontSize: 12.5, fontWeight: '600', color: COLORS.ink },
   checkDetail: { fontSize: 11.5, color: COLORS.inkSecondary, marginTop: 1 },
+  modelPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: RADII.md,
+    backgroundColor: 'rgba(255,255,255,0.82)',
+    borderWidth: 1,
+    borderColor: COLORS.hairline,
+  },
+  modelThumbStage: {
+    width: 78,
+    height: 104,
+    borderRadius: RADII.sm,
+    backgroundColor: COLORS.stage,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 4,
+  },
+  modelThumb: { width: '100%', height: '100%' },
+  cleanBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.ink,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+  },
+  cleanBtnText: { color: '#FFFFFF', fontSize: 11, fontWeight: '600' },
   tray: { gap: 8, paddingTop: 4 },
   trayList: { gap: 12 },
   trayItem: { alignItems: 'center', gap: 4 },

@@ -129,7 +129,9 @@ async function main() {
     `/bundleIds?filter[identifier]=${encodeURIComponent(bundleId)}`
   );
   let bundleResource = (bundleList?.data || []).find(
-    (b) => b.attributes?.identifier === bundleId && b.attributes?.platform === 'IOS'
+    (b) =>
+      b.attributes?.identifier === bundleId &&
+      ['IOS', 'UNIVERSAL'].includes(b.attributes?.platform)
   );
   if (!bundleResource) {
     const createdBundle = await ascRequest(token, '/bundleIds', {
