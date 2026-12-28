@@ -91,6 +91,7 @@ export interface Lookbook {
   occasion: string;
   stylistNote: string;
   garmentIds: string[];
+  modelTemplate?: string;
 }
 
 export interface AuthUser {

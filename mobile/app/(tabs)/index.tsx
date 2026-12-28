@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -9,21 +9,35 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { BlurView } from 'expo-blur';
+import * as Haptics from 'expo-haptics';
 import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
 import { ModelStage } from '../../src/components/ModelStage';
-import { GarmentDial, type MobileDialRow } from '../../src/components/GarmentDial';
 import { useAtelier } from '../../src/context/AtelierContext';
 import { runVirtualTryOn } from '../../src/services/api';
-import { COLORS, RADII } from '../../src/constants/theme';
+import { RADII } from '../../src/constants/theme';
 import { writeTempShareImage } from '../../src/utils/mediaStorage';
-import { buildOutfitTryOnInstructions, resolveGarmentFit } from '../../src/utils/outfitLogic';
-import type { Garment, GarmentSilhouette, SavedLook } from '../../src/types';
+import {
+  buildOutfitComboKey,
+  buildOutfitTryOnInstructions,
+  resolveGarmentFit,
+} from '../../src/utils/outfitLogic';
+import type { Garment, GarmentCategory, GarmentSilhouette, SavedLook } from '../../src/types';
 
-type DialMode = 'outerwear' | 'tops' | 'accessories';
+type RackTab = 'outerwear' | 'top' | 'bottom' | 'footwear' | 'extras';
+
+const RACK_TABS: Array<{ id: RackTab; label: string }> = [
+  { id: 'outerwear', label: 'Coat' },
+  { id: 'top', label: 'Top' },
+  { id: 'bottom', label: 'Pants' },
+  { id: 'footwear', label: 'Shoes' },
+  { id: 'extras', label: 'Bag' },
+];
 
 const BOTTOM_SILHOUETTES: Array<{ id: GarmentSilhouette; label: string }> = [
   { id: 'fitted', label: 'Fitted' },
@@ -43,8 +57,11 @@ const UPPER_SILHOUETTES: Array<{ id: GarmentSilhouette; label: string }> = [
 
 export default function FittingScreen() {
   const router = useRouter();
+  const { height: winHeight } = useWindowDimensions();
   const {
     model,
+    studioModels,
+    saveModel,
     garments,
     equipped,
     setSlot,
@@ -62,151 +79,116 @@ export default function FittingScreen() {
     aiProvider,
     hfToken,
     geminiApiKey,
+    theme,
+    isDark,
+    toggleTheme,
+    getCachedComboRender,
+    saveComboRender,
   } = useAtelier();
 
-  const [dialMode, setDialMode] = useState<DialMode>('outerwear');
+  const [activeTab, setActiveTab] = useState<RackTab>('outerwear');
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiRenderUrl, setAiRenderUrl] = useState<string | null>(null);
-  const [showAiRender, setShowAiRender] = useState(false);
+  const [freshRenderUrl, setFreshRenderUrl] = useState<string | null>(null);
+  const [preferLiveOverlay, setPreferLiveOverlay] = useState(false);
   const [activeFlank, setActiveFlank] = useState<Garment | null>(null);
   const [showSavedModal, setShowSavedModal] = useState(false);
+  const [showModelModal, setShowModelModal] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
-  const outerwearList = useMemo(() => garments.filter((g) => g.category === 'outerwear'), [garments]);
-  const topsList = useMemo(
-    () => garments.filter((g) => g.category === 'top' || g.category === 'dress'),
-    [garments]
+  // Maximize vertical model real estate (~60% of total screen height!)
+  const stageHeight = Math.max(380, Math.min(540, Math.round(winHeight * 0.58)));
+
+  // Deterministic combo key -> instant realistic cached render when revisiting any combo!
+  const comboKey = useMemo(
+    () => buildOutfitComboKey(model.id, model.photoUrl, equipped, fitOverrides),
+    [model.id, model.photoUrl, equipped, fitOverrides]
   );
-  const bottoms = useMemo(() => garments.filter((g) => g.category === 'bottom'), [garments]);
-  const shoes = useMemo(() => garments.filter((g) => g.category === 'footwear'), [garments]);
-  const headwearList = useMemo(() => garments.filter((g) => g.category === 'headwear'), [garments]);
-  const accessoryList = useMemo(() => garments.filter((g) => g.category === 'accessory'), [garments]);
 
-  const activeOuter = equipped.outerwear || null;
-  const activeInnerTop = equipped.top || equipped.dress || null;
-  const activeBottom = equipped.bottom || null;
-  const activeShoe = equipped.footwear || null;
-  const activeHat = equipped.headwear || null;
-  const activeAccessory = equipped.accessory || null;
+  const cachedComboUrl = useMemo(() => getCachedComboRender(comboKey), [comboKey, getCachedComboRender]);
 
-  const dialRows: MobileDialRow[] = useMemo(() => {
-    if (dialMode === 'accessories') {
-      return [
-        {
-          id: 'headwear',
-          items: headwearList,
-          activeId: activeHat?.id || null,
-          compact: true,
-          onSelect: (g) => {
-            setShowAiRender(false);
-            setSlot('headwear', g);
-          },
-        },
-        {
-          id: 'accessory',
-          items: accessoryList,
-          activeId: activeAccessory?.id || null,
-          onSelect: (g) => {
-            setShowAiRender(false);
-            setSlot('accessory', g);
-          },
-        },
-        {
-          id: 'footwear',
-          items: shoes,
-          activeId: activeShoe?.id || null,
-          compact: true,
-          onSelect: (g) => {
-            setShowAiRender(false);
-            setSlot('footwear', g);
-          },
-        },
-      ];
+  // Reset per-combo transient state whenever the outfit combo changes
+  useEffect(() => {
+    setFreshRenderUrl(null);
+    setPreferLiveOverlay(false);
+    setStatusMsg('');
+  }, [comboKey]);
+
+  const activeAiRenderUrl = freshRenderUrl || cachedComboUrl;
+  const showAiRender = Boolean(activeAiRenderUrl) && !preferLiveOverlay;
+  const isCachedHit = Boolean(cachedComboUrl) && !freshRenderUrl;
+
+  const activeCategoryItems = useMemo(() => {
+    if (activeTab === 'outerwear') return garments.filter((g) => g.category === 'outerwear');
+    if (activeTab === 'top') return garments.filter((g) => g.category === 'top' || g.category === 'dress');
+    if (activeTab === 'bottom') return garments.filter((g) => g.category === 'bottom');
+    if (activeTab === 'footwear') return garments.filter((g) => g.category === 'footwear');
+    return garments.filter((g) => g.category === 'accessory' || g.category === 'headwear');
+  }, [garments, activeTab]);
+
+  const activeIdForTab = useMemo(() => {
+    if (activeTab === 'outerwear') return equipped.outerwear?.id || null;
+    if (activeTab === 'top') return equipped.top?.id || equipped.dress?.id || null;
+    if (activeTab === 'bottom') return equipped.bottom?.id || null;
+    if (activeTab === 'footwear') return equipped.footwear?.id || null;
+    return equipped.accessory?.id || equipped.headwear?.id || null;
+  }, [equipped, activeTab]);
+
+  const tabHasEquipped = (tab: RackTab): boolean => {
+    if (tab === 'outerwear') return Boolean(equipped.outerwear);
+    if (tab === 'top') return Boolean(equipped.top || equipped.dress);
+    if (tab === 'bottom') return Boolean(equipped.bottom);
+    if (tab === 'footwear') return Boolean(equipped.footwear);
+    return Boolean(equipped.accessory || equipped.headwear);
+  };
+
+  const handleSelectGarment = (g: Garment | null) => {
+    if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {});
+    if (!g) {
+      if (activeTab === 'outerwear') setSlot('outerwear', null);
+      else if (activeTab === 'top') {
+        setSlot('top', null);
+        setSlot('dress', null);
+      } else if (activeTab === 'bottom') setSlot('bottom', null);
+      else if (activeTab === 'footwear') setSlot('footwear', null);
+      else {
+        setSlot('accessory', null);
+        setSlot('headwear', null);
+      }
+      return;
     }
+    if (g.category === 'dress') {
+      setSlot('top', null);
+      setSlot('bottom', null);
+      setSlot('dress', g);
+    } else if (g.category === 'top') {
+      setSlot('dress', null);
+      setSlot('top', g);
+    } else if (g.category === 'bottom') {
+      setSlot('dress', null);
+      setSlot('bottom', g);
+    } else {
+      setSlot(g.category as GarmentCategory, g);
+    }
+  };
 
-    const row1: MobileDialRow =
-      dialMode === 'outerwear'
-        ? {
-            id: 'outerwear',
-            items: outerwearList,
-            activeId: activeOuter?.id || null,
-            onSelect: (g) => {
-              setShowAiRender(false);
-              setSlot('outerwear', g);
-            },
-          }
-        : {
-            id: 'tops',
-            items: topsList,
-            activeId: activeInnerTop?.id || null,
-            onSelect: (g) => {
-              setShowAiRender(false);
-              if (!g) {
-                setSlot('top', null);
-                setSlot('dress', null);
-                return;
-              }
-              if (g.category === 'dress') {
-                setSlot('top', null);
-                setSlot('bottom', null);
-                setSlot('dress', g);
-              } else {
-                setSlot('dress', null);
-                setSlot('top', g);
-              }
-            },
-          };
-
-    return [
-      row1,
-      {
-        id: 'bottom',
-        items: bottoms,
-        activeId: activeBottom?.id || null,
-        onSelect: (g) => {
-          setShowAiRender(false);
-          if (g) setSlot('dress', null);
-          setSlot('bottom', g);
-        },
-      },
-      {
-        id: 'footwear',
-        items: shoes,
-        activeId: activeShoe?.id || null,
-        compact: true,
-        onSelect: (g) => {
-          setShowAiRender(false);
-          setSlot('footwear', g);
-        },
-      },
-    ];
-  }, [
-    dialMode,
-    outerwearList,
-    topsList,
-    bottoms,
-    shoes,
-    headwearList,
-    accessoryList,
-    activeOuter,
-    activeInnerTop,
-    activeBottom,
-    activeShoe,
-    activeHat,
-    activeAccessory,
-    setSlot,
-  ]);
-
-  const handleAiTryOn = async () => {
+  const handleAiTryOn = async (forceRefresh = false) => {
     const activeList = Object.values(equipped).filter((g): g is Garment => Boolean(g));
     if (!activeList.length) return;
+
+    // Instant realistic hit if already cached and not forcing re-render
+    if (!forceRefresh && cachedComboUrl) {
+      setPreferLiveOverlay(false);
+      setStatusMsg('');
+      return;
+    }
+
     if (!serverAiReady && !geminiApiKey && !hfToken) {
       setStatusMsg('Studio AI is warming up — try again in a moment.');
       return;
     }
     const useGemini = serverAiReady || (Boolean(geminiApiKey) && (aiProvider === 'gemini' || !hfToken));
     setAiLoading(true);
-    setStatusMsg('Rendering photorealistic outfit…');
+    setStatusMsg('Rendering 3D studio portrait…');
     try {
       const wearingInstructions = buildOutfitTryOnInstructions(activeList.slice(0, 5), equipped, fitOverrides);
       const res = await runVirtualTryOn({
@@ -226,8 +208,10 @@ export default function FittingScreen() {
         serverAiReady,
       });
       if (res.ok && res.imageUrl) {
-        setAiRenderUrl(res.imageUrl);
-        setShowAiRender(true);
+        // Persist into combo cache so revisiting this combo is always instant & realistic!
+        const savedUri = comboKey ? await saveComboRender(comboKey, res.imageUrl) : res.imageUrl;
+        setFreshRenderUrl(savedUri);
+        setPreferLiveOverlay(false);
         setStatusMsg('');
       } else {
         setStatusMsg(res.message || 'Could not generate AI try-on right now.');
@@ -241,7 +225,7 @@ export default function FittingScreen() {
 
   const handleSaveLook = async () => {
     const activeList = Object.values(equipped).filter((g): g is Garment => Boolean(g));
-    if (!activeList.length && !aiRenderUrl) return;
+    if (!activeList.length && !activeAiRenderUrl) return;
     const primaryNames = activeList
       .slice(0, 2)
       .map((g) => g.title)
@@ -249,14 +233,14 @@ export default function FittingScreen() {
     await saveLook({
       title: primaryNames || 'Saved Studio Look',
       garmentIds: activeList.map((g) => g.id),
-      aiRenderUrl: aiRenderUrl || undefined,
+      aiRenderUrl: activeAiRenderUrl || undefined,
       modelPhotoUrl: model.photoUrl,
     });
-    setStatusMsg('Look saved to your Saved Looks.');
+    setStatusMsg('Saved to Lookbook.');
   };
 
   const handleShareRender = async (uriToShare?: string | null) => {
-    const target = uriToShare || aiRenderUrl;
+    const target = uriToShare || activeAiRenderUrl;
     if (!target) return;
     try {
       const available = await Sharing.isAvailableAsync();
@@ -283,415 +267,686 @@ export default function FittingScreen() {
       applyLookIds(look.garmentIds);
     }
     if (look.aiRenderUrl) {
-      setAiRenderUrl(look.aiRenderUrl);
-      setShowAiRender(true);
-    } else {
-      setShowAiRender(false);
+      setFreshRenderUrl(look.aiRenderUrl);
+      setPreferLiveOverlay(false);
     }
     setShowSavedModal(false);
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.screen}>
-        {/* Minimal Parc Studio Header + Saved Looks Trigger */}
+    <View style={[styles.root, { backgroundColor: theme.stage }]}>
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        {/* Floating Minimal Editorial Header */}
         <View style={styles.header}>
-          <View style={styles.headerSide} />
-          <Text style={styles.headerTitle}>YOUR WARDROBE ({garments.length})</Text>
-          <View style={[styles.headerSide, { alignItems: 'flex-end' }]}>
-            <Pressable style={styles.savedPill} onPress={() => setShowSavedModal(true)}>
-              <Ionicons name="bookmark-outline" size={12} color={COLORS.ink} />
-              <Text style={styles.savedPillText}>{savedLooks.length}</Text>
+          <Pressable
+            style={[styles.headerPill, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}
+            onPress={() => setShowModelModal(true)}
+          >
+            <Image source={{ uri: model.photoUrl }} style={styles.modelAvatar} resizeMode="cover" />
+            <Text style={[styles.headerPillText, { color: theme.ink }]}>Model</Text>
+          </Pressable>
+
+          <Text style={[styles.brandWord, { color: theme.ink }]}>ATELIER</Text>
+
+          <View style={styles.headerRightGroup}>
+            <Pressable
+              style={[styles.themeIconPill, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}
+              onPress={toggleTheme}
+              accessibilityLabel={isDark ? 'Switch to Light Alabaster theme' : 'Switch to Dark Obsidian theme'}
+            >
+              <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={14} color={theme.ink} />
+            </Pressable>
+            <Pressable
+              style={[styles.savedPill, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}
+              onPress={() => setShowSavedModal(true)}
+            >
+              <Ionicons name="bookmark-outline" size={13} color={theme.ink} />
+              <Text style={[styles.savedPillText, { color: theme.ink }]}>{savedLooks.length}</Text>
             </Pressable>
           </View>
         </View>
 
         {catalogError && (
-          <Pressable style={styles.offlineBanner} onPress={refreshCatalog}>
-            <Ionicons name="cloud-offline-outline" size={13} color={COLORS.warn} />
-            <Text style={styles.offlineText}>Catalog waking up · Tap to retry</Text>
+          <Pressable style={[styles.offlineBanner, { backgroundColor: theme.warnBg }]} onPress={refreshCatalog}>
+            <Ionicons name="cloud-offline-outline" size={13} color={theme.warn} />
+            <Text style={[styles.offlineText, { color: theme.warn }]}>Catalog waking up · Tap to retry</Text>
           </Pressable>
         )}
 
-        {/* Full-Body Model Stage with Floating Frosted Flank Pills */}
-        <View style={styles.stageArea}>
+        {/* Full-Bleed 3D Studio Stage (Maximum Model Real Estate) */}
+        <View style={styles.stageContainer}>
           <ModelStage
             model={model}
             equipped={equipped}
             fitOverrides={fitOverrides}
-            aiRenderUrl={aiRenderUrl}
+            aiRenderUrl={activeAiRenderUrl}
             showAiRender={showAiRender}
+            isCachedRender={isCachedHit}
             onPressFlank={(g) => setActiveFlank(g)}
-            stageHeight={348}
+            stageHeight={stageHeight}
+            fullBleed
+            theme={theme}
           />
         </View>
 
-        {/* Independent Layering Mode Selector */}
-        <View style={styles.layerBar}>
-          {(
-            [
-              { id: 'outerwear', label: activeOuter ? 'Outerwear •' : 'Outerwear' },
-              { id: 'tops', label: activeInnerTop ? 'Tops •' : 'Tops' },
-              { id: 'accessories', label: activeHat || activeAccessory ? 'Hats & Bags •' : 'Hats & Bags' },
-            ] as Array<{ id: DialMode; label: string }>
-          ).map((tab) => {
-            const active = dialMode === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                style={[styles.layerPill, active && styles.layerPillActive]}
-                onPress={() => setDialMode(tab.id)}
-              >
-                <Text style={[styles.layerPillText, active && styles.layerPillTextActive]}>{tab.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* Exact Parc Studio 3-Row Center-Locked Garment Dial */}
-        <GarmentDial rows={dialRows} />
-
-        {/* Subtle Floating Actions Row */}
-        <View style={styles.actionsBar}>
-          <Pressable style={styles.primaryAction} onPress={handleAiTryOn} disabled={aiLoading}>
-            {aiLoading ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Ionicons name="sparkles" size={13} color="#FFFFFF" />
-            )}
-            <Text style={styles.primaryActionText}>{aiLoading ? 'Rendering…' : 'AI Try-On'}</Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.secondaryAction}
-            onPress={() => {
-              setShowAiRender(false);
-              shuffleOutfit();
-            }}
+        {/* Compact Single-Row Floating Studio Dock (Concept B1 Light / Concept A Dark) */}
+        <View style={styles.bottomDockWrap}>
+          <View
+            style={[
+              styles.dockSurface,
+              {
+                backgroundColor: theme.glass,
+                borderColor: theme.glassBorder,
+              },
+            ]}
           >
-            <Ionicons name="shuffle-outline" size={15} color={COLORS.ink} />
-            <Text style={styles.secondaryActionText}>Shuffle</Text>
-          </Pressable>
+            <BlurView intensity={60} tint={theme.blurTint} style={StyleSheet.absoluteFill} />
 
-          <Pressable style={styles.iconAction} onPress={handleSaveLook} accessibilityLabel="Save look">
-            <Ionicons name="bookmark-outline" size={15} color={COLORS.ink} />
-          </Pressable>
-
-          {aiRenderUrl && (
-            <>
-              <Pressable style={styles.iconAction} onPress={() => handleShareRender()} accessibilityLabel="Share or save photo">
-                <Ionicons name="share-outline" size={15} color={COLORS.ink} />
-              </Pressable>
-              <Pressable style={styles.secondaryAction} onPress={() => setShowAiRender((v) => !v)}>
-                <Text style={styles.secondaryActionText}>{showAiRender ? 'Live' : 'Render'}</Text>
-              </Pressable>
-            </>
-          )}
-        </View>
-
-        {statusMsg ? <Text style={styles.status}>{statusMsg}</Text> : null}
-
-        {/* Styling & Fit Adjustment Sheet when tapping a floating flank pill */}
-        <Modal visible={Boolean(activeFlank)} transparent animationType="fade" onRequestClose={() => setActiveFlank(null)}>
-          <Pressable style={styles.backdrop} onPress={() => setActiveFlank(null)}>
-            <Pressable style={styles.sheet} onPress={() => {}}>
-              {activeFlank && (() => {
-                const resolved = resolveGarmentFit(activeFlank, equipped, fitOverrides);
-                const currentOverride = fitOverrides[activeFlank.id] || activeFlank.fitAdjust || { scale: 1, offsetX: 0, offsetY: 0, tuck: resolved.tuck };
-                const options = activeFlank.category === 'bottom' ? BOTTOM_SILHOUETTES : UPPER_SILHOUETTES;
-
-                const patchFit = (patch: Partial<typeof currentOverride>) => {
-                  setShowAiRender(false);
-                  updateFit(activeFlank.id, {
-                    ...currentOverride,
-                    tuck: resolved.tuck,
-                    silhouette: resolved.silhouette,
-                    ...patch,
-                  });
-                };
-
+            {/* Category Selector Strip */}
+            <View style={styles.catStrip}>
+              {RACK_TABS.map((t) => {
+                const active = activeTab === t.id;
+                const equippedHere = tabHasEquipped(t.id);
                 return (
-                  <>
-                    <Text style={styles.sheetCat}>
-                      {activeFlank.category.toUpperCase()} · {resolved.silhouette.toUpperCase()}
+                  <Pressable
+                    key={t.id}
+                    style={[
+                      styles.catPill,
+                      { backgroundColor: active ? theme.ctaBg : 'transparent' },
+                    ]}
+                    onPress={() => setActiveTab(t.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.catText,
+                        { color: active ? theme.ctaText : theme.inkSecondary },
+                      ]}
+                    >
+                      {t.label}
                     </Text>
-                    <Text style={styles.sheetTitle}>{activeFlank.title}</Text>
-                    <Text style={styles.sheetMeta}>
-                      {activeFlank.colorName} · {activeFlank.brand}
-                    </Text>
-
-                    <Text style={styles.fitLabel}>SILHOUETTE / SHAPE</Text>
-                    <View style={styles.pillRow}>
-                      {options.map((opt) => {
-                        const active = resolved.silhouette === opt.id;
-                        return (
-                          <Pressable
-                            key={opt.id}
-                            style={[styles.fitPill, active && styles.fitPillActive]}
-                            onPress={() => patchFit({ silhouette: opt.id })}
-                          >
-                            <Text style={[styles.fitPillText, active && styles.fitPillTextActive]}>
-                              {opt.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-
-                    {activeFlank.category === 'top' && (
-                      <>
-                        <Text style={styles.fitLabel}>HOW IT&apos;S WORN</Text>
-                        <View style={styles.pillRow}>
-                          <Pressable
-                            style={[styles.fitPill, resolved.tuck && styles.fitPillActive]}
-                            onPress={() => patchFit({ tuck: true })}
-                          >
-                            <Text style={[styles.fitPillText, resolved.tuck && styles.fitPillTextActive]}>
-                              Tucked in
-                            </Text>
-                          </Pressable>
-                          <Pressable
-                            style={[styles.fitPill, !resolved.tuck && styles.fitPillActive]}
-                            onPress={() => patchFit({ tuck: false })}
-                          >
-                            <Text style={[styles.fitPillText, !resolved.tuck && styles.fitPillTextActive]}>
-                              Untucked
-                            </Text>
-                          </Pressable>
-                        </View>
-                      </>
+                    {equippedHere && (
+                      <View
+                        style={[
+                          styles.catDot,
+                          { backgroundColor: active ? theme.ctaText : theme.valid },
+                        ]}
+                      />
                     )}
-
-                    <View style={styles.sheetFooter}>
-                      <View style={styles.scaleRow}>
-                        <Pressable
-                          style={styles.scaleBtn}
-                          onPress={() => patchFit({ scale: Math.max(0.75, Number((resolved.scale - 0.08).toFixed(2))) })}
-                        >
-                          <Text style={styles.scaleBtnText}>−</Text>
-                        </Pressable>
-                        <Text style={styles.scaleVal}>{Math.round(resolved.scale * 100)}%</Text>
-                        <Pressable
-                          style={styles.scaleBtn}
-                          onPress={() => patchFit({ scale: Math.min(1.4, Number((resolved.scale + 0.08).toFixed(2))) })}
-                        >
-                          <Text style={styles.scaleBtnText}>+</Text>
-                        </Pressable>
-                      </View>
-
-                      <Pressable
-                        style={styles.secondaryAction}
-                        onPress={() => {
-                          setSlot(activeFlank.category, null);
-                          setActiveFlank(null);
-                        }}
-                      >
-                        <Text style={[styles.secondaryActionText, { color: COLORS.warn }]}>Remove</Text>
-                      </Pressable>
-                    </View>
-                  </>
+                  </Pressable>
                 );
-              })()}
+              })}
+            </View>
+
+            {/* Generous Single-Row Garment Cutout Carousel */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.rackRow}
+            >
+              {/* Clear / None slot */}
+              <Pressable
+                style={[
+                  styles.garmentTile,
+                  {
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.72)',
+                    borderColor: activeIdForTab === null ? theme.ink : theme.hairline,
+                    borderWidth: activeIdForTab === null ? 1.5 : 1,
+                  },
+                ]}
+                onPress={() => handleSelectGarment(null)}
+              >
+                <Ionicons name="close-outline" size={20} color={theme.inkMuted} />
+                <Text style={[styles.noneLabel, { color: theme.inkMuted }]}>None</Text>
+              </Pressable>
+
+              {activeCategoryItems.map((g) => {
+                const selected = activeIdForTab === g.id;
+                return (
+                  <Pressable
+                    key={g.id}
+                    style={[
+                      styles.garmentTile,
+                      {
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF',
+                        borderColor: selected ? theme.ink : theme.hairline,
+                        borderWidth: selected ? 1.8 : 1,
+                      },
+                    ]}
+                    onPress={() => handleSelectGarment(g)}
+                  >
+                    <Image source={{ uri: g.cutoutUrl }} style={styles.garmentTileImg} resizeMode="contain" />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* Crisp Action Bar (Shuffle · AI Try-On / Cached Re-render · Save/Share) */}
+            <View style={styles.actionRow}>
+              <Pressable
+                style={[styles.circleAction, { backgroundColor: theme.pillBg, borderColor: theme.hairline }]}
+                onPress={() => shuffleOutfit()}
+                accessibilityLabel="Shuffle outfit"
+              >
+                <Ionicons name="shuffle-outline" size={16} color={theme.ink} />
+              </Pressable>
+
+              <Pressable
+                style={[styles.primaryCta, { backgroundColor: theme.ctaBg }]}
+                onPress={() => handleAiTryOn(showAiRender)}
+                disabled={aiLoading}
+              >
+                {aiLoading ? (
+                  <ActivityIndicator size="small" color={theme.ctaText} />
+                ) : (
+                  <Ionicons name={showAiRender ? 'refresh' : 'sparkles'} size={14} color={theme.ctaText} />
+                )}
+                <Text style={[styles.primaryCtaText, { color: theme.ctaText }]}>
+                  {aiLoading ? 'Rendering…' : showAiRender ? 'Re-render AI' : 'AI Try-On'}
+                </Text>
+              </Pressable>
+
+              {activeAiRenderUrl ? (
+                <>
+                  <Pressable
+                    style={[styles.miniPillAction, { backgroundColor: theme.pillBg, borderColor: theme.hairline }]}
+                    onPress={() => setPreferLiveOverlay((v) => !v)}
+                  >
+                    <Text style={[styles.miniPillText, { color: theme.ink }]}>
+                      {showAiRender ? 'Live' : 'AI'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.circleAction, { backgroundColor: theme.pillBg, borderColor: theme.hairline }]}
+                    onPress={() => handleShareRender()}
+                    accessibilityLabel="Share portrait"
+                  >
+                    <Ionicons name="share-outline" size={15} color={theme.ink} />
+                  </Pressable>
+                </>
+              ) : (
+                <Pressable
+                  style={[styles.circleAction, { backgroundColor: theme.pillBg, borderColor: theme.hairline }]}
+                  onPress={handleSaveLook}
+                  accessibilityLabel="Save look"
+                >
+                  <Ionicons name="bookmark-outline" size={15} color={theme.ink} />
+                </Pressable>
+              )}
+            </View>
+
+            {statusMsg ? (
+              <Text style={[styles.statusLine, { color: theme.inkSecondary }]} numberOfLines={1}>
+                {statusMsg}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </SafeAreaView>
+
+      {/* Model & Theme Quick Sheet */}
+      <Modal visible={showModelModal} transparent animationType="fade" onRequestClose={() => setShowModelModal(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setShowModelModal(false)}>
+          <Pressable style={[styles.sheet, { backgroundColor: theme.surface }]} onPress={() => {}}>
+            <View style={styles.savedHead}>
+              <View>
+                <Text style={[styles.sheetCat, { color: theme.inkMuted }]}>3D STUDIO MODEL</Text>
+                <Text style={[styles.sheetTitle, { color: theme.ink }]}>Choose your avatar</Text>
+              </View>
+              <Pressable onPress={() => setShowModelModal(false)}>
+                <Ionicons name="close" size={20} color={theme.inkMuted} />
+              </Pressable>
+            </View>
+
+            <View style={styles.modelGrid}>
+              {studioModels.map((tpl) => {
+                const isActive = model.id === tpl.id;
+                return (
+                  <Pressable
+                    key={tpl.id}
+                    style={[
+                      styles.modelCard,
+                      {
+                        backgroundColor: theme.surfaceMuted,
+                        borderColor: isActive ? theme.ink : 'transparent',
+                      },
+                    ]}
+                    onPress={async () => {
+                      await saveModel(tpl);
+                      setShowModelModal(false);
+                    }}
+                  >
+                    <Image source={{ uri: tpl.photoUrl }} style={styles.modelCardImg} resizeMode="contain" />
+                    <Text style={[styles.modelCardLabel, { color: theme.ink }]}>{tpl.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              style={[styles.primaryCta, { backgroundColor: theme.ctaBg, marginTop: 12, flex: 0 }]}
+              onPress={() => {
+                setShowModelModal(false);
+                router.push('/(tabs)/scan');
+              }}
+            >
+              <Ionicons name="camera-outline" size={15} color={theme.ctaText} />
+              <Text style={[styles.primaryCtaText, { color: theme.ctaText }]}>Scan or Update My Avatar</Text>
             </Pressable>
           </Pressable>
-        </Modal>
+        </Pressable>
+      </Modal>
 
-        {/* Saved Looks & AI Renders Drawer */}
-        <Modal visible={showSavedModal} transparent animationType="fade" onRequestClose={() => setShowSavedModal(false)}>
-          <Pressable style={styles.backdrop} onPress={() => setShowSavedModal(false)}>
-            <Pressable style={[styles.sheet, { maxHeight: '72%' }]} onPress={() => {}}>
-              <View style={styles.savedHead}>
-                <View>
-                  <Text style={styles.sheetCat}>LOOKBOOK ARCHIVE</Text>
-                  <Text style={styles.sheetTitle}>Saved Looks ({savedLooks.length})</Text>
-                </View>
-                <Pressable onPress={() => setShowSavedModal(false)}>
-                  <Ionicons name="close" size={20} color={COLORS.inkMuted} />
-                </Pressable>
-              </View>
+      {/* Styling & Silhouette Fit Sheet */}
+      <Modal visible={Boolean(activeFlank)} transparent animationType="fade" onRequestClose={() => setActiveFlank(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setActiveFlank(null)}>
+          <Pressable style={[styles.sheet, { backgroundColor: theme.surface }]} onPress={() => {}}>
+            {activeFlank && (() => {
+              const resolved = resolveGarmentFit(activeFlank, equipped, fitOverrides);
+              const currentOverride =
+                fitOverrides[activeFlank.id] ||
+                activeFlank.fitAdjust || { scale: 1, offsetX: 0, offsetY: 0, tuck: resolved.tuck };
+              const options = activeFlank.category === 'bottom' ? BOTTOM_SILHOUETTES : UPPER_SILHOUETTES;
 
-              {savedLooks.length === 0 ? (
-                <Text style={[styles.sheetMeta, { paddingVertical: 18 }]}>
-                  Tap the bookmark icon below the Fitting Room to save outfits and Nano Banana AI Try-On portraits here.
-                </Text>
-              ) : (
-                <ScrollView style={{ marginTop: 10 }} contentContainerStyle={{ gap: 10 }} showsVerticalScrollIndicator={false}>
-                  {savedLooks.map((look) => (
-                    <View key={look.id} style={styles.savedCard}>
-                      <Pressable style={styles.savedCardMain} onPress={() => handleLoadSavedLook(look)}>
-                        <Image
-                          source={{ uri: look.aiRenderUrl || look.modelPhotoUrl || model.photoUrl }}
-                          style={styles.savedThumb}
-                          resizeMode="cover"
-                        />
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={styles.savedTitle} numberOfLines={1}>
-                            {look.title}
+              const patchFit = (patch: Partial<typeof currentOverride>) => {
+                updateFit(activeFlank.id, {
+                  ...currentOverride,
+                  tuck: resolved.tuck,
+                  silhouette: resolved.silhouette,
+                  ...patch,
+                });
+              };
+
+              return (
+                <>
+                  <Text style={[styles.sheetCat, { color: theme.inkMuted }]}>
+                    {activeFlank.category.toUpperCase()} · {resolved.silhouette.toUpperCase()}
+                  </Text>
+                  <Text style={[styles.sheetTitle, { color: theme.ink }]}>{activeFlank.title}</Text>
+                  <Text style={[styles.sheetMeta, { color: theme.inkSecondary }]}>
+                    {activeFlank.colorName} · {activeFlank.brand}
+                  </Text>
+
+                  <Text style={[styles.fitLabel, { color: theme.inkMuted }]}>SILHOUETTE / SHAPE</Text>
+                  <View style={styles.pillRow}>
+                    {options.map((opt) => {
+                      const active = resolved.silhouette === opt.id;
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          style={[
+                            styles.fitPill,
+                            { backgroundColor: active ? theme.ctaBg : theme.pillBg },
+                          ]}
+                          onPress={() => patchFit({ silhouette: opt.id })}
+                        >
+                          <Text
+                            style={[
+                              styles.fitPillText,
+                              { color: active ? theme.ctaText : theme.inkSecondary },
+                            ]}
+                          >
+                            {opt.label}
                           </Text>
-                          <Text style={styles.savedSub}>
-                            {look.garmentIds.length} pieces{look.aiRenderUrl ? ' · AI Render' : ''}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {activeFlank.category === 'top' && (
+                    <>
+                      <Text style={[styles.fitLabel, { color: theme.inkMuted }]}>HOW IT&apos;S WORN</Text>
+                      <View style={styles.pillRow}>
+                        <Pressable
+                          style={[styles.fitPill, { backgroundColor: resolved.tuck ? theme.ctaBg : theme.pillBg }]}
+                          onPress={() => patchFit({ tuck: true })}
+                        >
+                          <Text style={[styles.fitPillText, { color: resolved.tuck ? theme.ctaText : theme.inkSecondary }]}>
+                            Tucked in
                           </Text>
-                        </View>
-                      </Pressable>
-                      <View style={styles.savedBtns}>
-                        {look.aiRenderUrl && (
-                          <Pressable style={styles.smallIconBtn} onPress={() => handleShareRender(look.aiRenderUrl)}>
-                            <Ionicons name="share-outline" size={16} color={COLORS.ink} />
-                          </Pressable>
-                        )}
-                        <Pressable style={styles.smallIconBtn} onPress={() => deleteSavedLook(look.id)}>
-                          <Ionicons name="trash-outline" size={16} color={COLORS.warn} />
+                        </Pressable>
+                        <Pressable
+                          style={[styles.fitPill, { backgroundColor: !resolved.tuck ? theme.ctaBg : theme.pillBg }]}
+                          onPress={() => patchFit({ tuck: false })}
+                        >
+                          <Text style={[styles.fitPillText, { color: !resolved.tuck ? theme.ctaText : theme.inkSecondary }]}>
+                            Untucked
+                          </Text>
                         </Pressable>
                       </View>
+                    </>
+                  )}
+
+                  <View style={styles.sheetFooter}>
+                    <View style={styles.scaleRow}>
+                      <Pressable
+                        style={[styles.scaleBtn, { backgroundColor: theme.pillBg }]}
+                        onPress={() =>
+                          patchFit({ scale: Math.max(0.75, Number((resolved.scale - 0.08).toFixed(2))) })
+                        }
+                      >
+                        <Text style={[styles.scaleBtnText, { color: theme.ink }]}>−</Text>
+                      </Pressable>
+                      <Text style={[styles.scaleVal, { color: theme.ink }]}>{Math.round(resolved.scale * 100)}%</Text>
+                      <Pressable
+                        style={[styles.scaleBtn, { backgroundColor: theme.pillBg }]}
+                        onPress={() =>
+                          patchFit({ scale: Math.min(1.4, Number((resolved.scale + 0.08).toFixed(2))) })
+                        }
+                      >
+                        <Text style={[styles.scaleBtnText, { color: theme.ink }]}>+</Text>
+                      </Pressable>
                     </View>
-                  ))}
-                </ScrollView>
-              )}
-            </Pressable>
+
+                    <Pressable
+                      style={[styles.removeBtn, { backgroundColor: theme.warnBg }]}
+                      onPress={() => {
+                        setSlot(activeFlank.category, null);
+                        setActiveFlank(null);
+                      }}
+                    >
+                      <Text style={[styles.removeBtnText, { color: theme.warn }]}>Remove</Text>
+                    </Pressable>
+                  </View>
+                </>
+              );
+            })()}
           </Pressable>
-        </Modal>
-      </View>
-    </SafeAreaView>
+        </Pressable>
+      </Modal>
+
+      {/* Saved Looks Drawer */}
+      <Modal visible={showSavedModal} transparent animationType="fade" onRequestClose={() => setShowSavedModal(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setShowSavedModal(false)}>
+          <Pressable style={[styles.sheet, { backgroundColor: theme.surface, maxHeight: '72%' }]} onPress={() => {}}>
+            <View style={styles.savedHead}>
+              <View>
+                <Text style={[styles.sheetCat, { color: theme.inkMuted }]}>LOOKBOOK ARCHIVE</Text>
+                <Text style={[styles.sheetTitle, { color: theme.ink }]}>Saved Looks ({savedLooks.length})</Text>
+              </View>
+              <Pressable onPress={() => setShowSavedModal(false)}>
+                <Ionicons name="close" size={20} color={theme.inkMuted} />
+              </Pressable>
+            </View>
+
+            {savedLooks.length === 0 ? (
+              <Text style={[styles.sheetMeta, { color: theme.inkSecondary, paddingVertical: 18 }]}>
+                Save any favorite outfit combo or AI portrait to revisit it instantly.
+              </Text>
+            ) : (
+              <ScrollView
+                style={{ marginTop: 10 }}
+                contentContainerStyle={{ gap: 10 }}
+                showsVerticalScrollIndicator={false}
+              >
+                {savedLooks.map((look) => (
+                  <View key={look.id} style={[styles.savedCard, { backgroundColor: theme.surfaceMuted }]}>
+                    <Pressable style={styles.savedCardMain} onPress={() => handleLoadSavedLook(look)}>
+                      <Image
+                        source={{ uri: look.aiRenderUrl || look.modelPhotoUrl || model.photoUrl }}
+                        style={styles.savedThumb}
+                        resizeMode="cover"
+                      />
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.savedTitle, { color: theme.ink }]} numberOfLines={1}>
+                          {look.title}
+                        </Text>
+                        <Text style={[styles.savedSub, { color: theme.inkSecondary }]}>
+                          {look.garmentIds.length} pieces{look.aiRenderUrl ? ' · Realistic Render' : ''}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    <View style={styles.savedBtns}>
+                      {look.aiRenderUrl && (
+                        <Pressable
+                          style={[styles.smallIconBtn, { backgroundColor: theme.surface }]}
+                          onPress={() => handleShareRender(look.aiRenderUrl)}
+                        >
+                          <Ionicons name="share-outline" size={16} color={theme.ink} />
+                        </Pressable>
+                      )}
+                      <Pressable
+                        style={[styles.smallIconBtn, { backgroundColor: theme.surface }]}
+                        onPress={() => deleteSavedLook(look.id)}
+                      >
+                        <Ionicons name="trash-outline" size={16} color={theme.warn} />
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.stage },
-  screen: {
+  root: { flex: 1 },
+  safe: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 4,
-    paddingBottom: Platform.OS === 'ios' ? 92 : 84,
+    paddingBottom: Platform.OS === 'ios' ? 88 : 78,
   },
   header: {
     width: '100%',
-    paddingHorizontal: 18,
-    paddingVertical: 4,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 4,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    zIndex: 20,
   },
-  headerSide: { width: 58 },
-  headerTitle: {
-    fontSize: 10.5,
+  headerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 4,
+    paddingRight: 11,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  modelAvatar: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  headerPillText: {
+    fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 2.2,
-    color: COLORS.ink,
+  },
+  brandWord: {
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 4.2,
+  },
+  headerRightGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  themeIconPill: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   savedPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.72)',
     borderWidth: 1,
-    borderColor: COLORS.hairline,
   },
-  savedPillText: { fontSize: 11, fontWeight: '600', color: COLORS.ink },
+  savedPillText: { fontSize: 12, fontWeight: '700' },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'center',
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.warnBg,
   },
-  offlineText: { fontSize: 11, fontWeight: '600', color: COLORS.warn },
-  stageArea: {
+  offlineText: { fontSize: 11, fontWeight: '600' },
+  stageContainer: {
     flex: 1,
     width: '100%',
-    alignItems: 'center',
     justifyContent: 'center',
   },
-  layerBar: {
+  bottomDockWrap: {
+    paddingHorizontal: 12,
+    paddingTop: 4,
+  },
+  dockSurface: {
+    borderRadius: 24,
+    borderWidth: 1,
+    overflow: 'hidden',
+    paddingTop: 8,
+    paddingBottom: 10,
+    paddingHorizontal: 10,
+    gap: 8,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    elevation: 5,
+  },
+  catStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
+    justifyContent: 'space-between',
+    gap: 4,
   },
-  layerPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
+  catPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 6,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(255,255,255,0.62)',
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
   },
-  layerPillActive: {
-    backgroundColor: COLORS.ink,
-    borderColor: COLORS.ink,
-  },
-  layerPillText: {
-    fontSize: 10.5,
+  catText: {
+    fontSize: 11.5,
     fontWeight: '600',
-    color: COLORS.inkSecondary,
   },
-  layerPillTextActive: {
-    color: '#FFFFFF',
+  catDot: {
+    width: 4.5,
+    height: 4.5,
+    borderRadius: 2.25,
   },
-  actionsBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    marginTop: 6,
+  rackRow: {
+    gap: 9,
+    paddingHorizontal: 2,
   },
-  primaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: COLORS.ink,
-    paddingHorizontal: 15,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-  },
-  primaryActionText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  secondaryAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.75)',
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: RADII.pill,
-  },
-  secondaryActionText: { color: COLORS.ink, fontSize: 12, fontWeight: '500' },
-  iconAction: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.75)',
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
+  garmentTile: {
+    width: 66,
+    height: 76,
+    borderRadius: 15,
+    padding: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  status: { fontSize: 11.5, color: COLORS.inkSecondary, marginTop: 4, textAlign: 'center', paddingHorizontal: 20 },
+  garmentTileImg: {
+    width: '100%',
+    height: '100%',
+  },
+  noneLabel: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 2,
+  },
+  primaryCta: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    height: 42,
+    borderRadius: RADII.pill,
+  },
+  primaryCtaText: {
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  circleAction: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniPillAction: {
+    height: 42,
+    paddingHorizontal: 13,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  statusLine: {
+    fontSize: 11,
+    textAlign: 'center',
+  },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(18,18,17,0.32)',
+    backgroundColor: 'rgba(12,12,11,0.42)',
     justifyContent: 'flex-end',
     padding: 18,
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
     borderRadius: RADII.lg,
     padding: 20,
     gap: 4,
   },
-  sheetCat: { fontSize: 10, letterSpacing: 1.5, color: COLORS.inkMuted, fontWeight: '600' },
-  sheetTitle: { fontSize: 20, fontWeight: '500', color: COLORS.ink },
-  sheetMeta: { fontSize: 13, color: COLORS.inkSecondary },
+  sheetCat: { fontSize: 10, letterSpacing: 1.5, fontWeight: '700' },
+  sheetTitle: { fontSize: 20, fontWeight: '600' },
+  sheetMeta: { fontSize: 13 },
+  modelGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  modelCard: {
+    flex: 1,
+    borderRadius: RADII.md,
+    borderWidth: 1.5,
+    padding: 10,
+    alignItems: 'center',
+    gap: 6,
+  },
+  modelCardImg: {
+    width: '100%',
+    height: 146,
+  },
+  modelCardLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
   fitLabel: {
     fontSize: 9.5,
     fontWeight: '700',
     letterSpacing: 1.4,
-    color: COLORS.inkMuted,
     marginTop: 12,
     marginBottom: 4,
   },
@@ -702,20 +957,12 @@ const styles = StyleSheet.create({
   },
   fitPill: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: RADII.pill,
-    backgroundColor: 'rgba(18,18,17,0.06)',
-  },
-  fitPillActive: {
-    backgroundColor: COLORS.ink,
   },
   fitPillText: {
     fontSize: 11.5,
     fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  fitPillTextActive: {
-    color: '#FFFFFF',
   },
   sheetFooter: {
     flexDirection: 'row',
@@ -729,25 +976,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   scaleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(18,18,17,0.07)',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scaleBtnText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: COLORS.ink,
+  scaleBtnText: { fontSize: 16, fontWeight: '600' },
+  scaleVal: { fontSize: 12, fontWeight: '600', minWidth: 38, textAlign: 'center' },
+  removeBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: RADII.pill,
   },
-  scaleVal: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.ink,
-    minWidth: 38,
-    textAlign: 'center',
-  },
+  removeBtnText: { fontSize: 12, fontWeight: '600' },
   savedHead: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -759,7 +1001,6 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 8,
     borderRadius: RADII.md,
-    backgroundColor: 'rgba(234,236,235,0.65)',
   },
   savedCardMain: {
     flex: 1,
@@ -771,16 +1012,14 @@ const styles = StyleSheet.create({
     width: 48,
     height: 64,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.stage,
   },
-  savedTitle: { fontSize: 13.5, fontWeight: '600', color: COLORS.ink },
-  savedSub: { fontSize: 11.5, color: COLORS.inkSecondary },
+  savedTitle: { fontSize: 13.5, fontWeight: '600' },
+  savedSub: { fontSize: 11.5 },
   savedBtns: { flexDirection: 'row', gap: 6 },
   smallIconBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -3,9 +3,30 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native';
-import { AtelierProvider } from '../src/context/AtelierContext';
+import { AtelierProvider, useAtelier } from '../src/context/AtelierContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
-import { COLORS } from '../src/constants/theme';
+
+function RootNavigator() {
+  const { isDark, theme } = useAtelier();
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: theme.stage },
+          animation: 'fade',
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="auth" />
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   return (
@@ -13,19 +34,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <ErrorBoundary>
           <AtelierProvider>
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: COLORS.stage },
-                animation: 'fade',
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="onboarding" />
-              <Stack.Screen name="auth" />
-              <Stack.Screen name="(tabs)" />
-            </Stack>
+            <RootNavigator />
           </AtelierProvider>
         </ErrorBoundary>
       </SafeAreaProvider>
@@ -34,5 +43,5 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: COLORS.stage },
+  root: { flex: 1, backgroundColor: '#F6F4F0' },
 });

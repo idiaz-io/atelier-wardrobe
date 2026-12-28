@@ -477,12 +477,13 @@ export async function createStudioModelWithNanoBanana(
   const inline = await ensureInlineImageData(imageBase64);
   if (!inline) return { ok: false, message: 'Could not read model image.' };
 
-  const prompt = `Transform the EXACT person from this photograph into a full-body virtual fitting studio model cutout reference on a completely flat, solid, uniform pure white #FFFFFF background.
+  const prompt = `Transform the EXACT person from this photograph into a full-body, editorial 3D-lit fashion studio avatar cutout reference on a completely flat, solid, uniform pure white #FFFFFF background.
 Strict rules:
 - Keep the person's EXACT face, facial features, expression, hairstyle, skin tone, gender, height, and real body proportions 100% faithful and recognizable.
+- Relight the person with high-end 3-point fashion photography studio lighting (soft directional front-left key light, gentle warm fill, subtle rim highlight along shoulders and hair) so they look three-dimensional, crisp, and naturally sculpted as if standing inside a real luxury lookbook studio.
 - Position them standing straight and upright, facing directly forward toward the camera, arms relaxed naturally down at their sides (slight natural gap between arms and torso), legs straight, feet flat and slightly apart, centered horizontally in the 3:4 frame with the top of the head near 6% from the top and the bottom of their shoes near 95% from the top.
 - Dress them in simple, sleek, fitted base-layer clothes: a fitted matte warm light-grey/stone-grey crew-neck t-shirt or tank (#CFCBC4 — NOT pure white) and slim matte dark charcoal trousers/leggings with clean neutral low-profile shoes, so jackets, tops, trousers, and footwear can be placed cleanly over them in a virtual fitting room.
-- Background MUST be 100% flat, uniform pure white #FFFFFF everywhere around the person — completely remove the room, wall, mirror, furniture, floor line, gradients, and ALL cast shadows or drop shadows. No text, no borders, no props.`;
+- Background MUST be 100% flat, uniform pure white #FFFFFF everywhere around the person (we composite our own 3D studio cyclorama wall and grounded floor shadow behind the transparent cutout) — completely remove the room, wall, mirror, furniture, floor line, gradients, and ALL cast shadows or drop shadows. No text, no borders, no props.`;
 
   const out = await callNanoBananaImage(apiKey, [{ text: prompt }, { inlineData: inline }], '3:4');
   if (!out.ok) return { ok: false, message: out.message };
@@ -761,7 +762,7 @@ Strict fidelity rules:
 - STRICTLY preserve each garment's REAL silhouette, volume, cut, and drape from the reference images — baggy, wide-leg, cargo, or oversized garments MUST remain genuinely loose, roomy, and baggy on the body (NEVER slim, taper, tighten, or force baggy/oversized pieces into a skinny or tailored fit!).
 - Follow realistic outfit layering: wide/baggy trouser hems drape and stack naturally over the tops of shoes; tucked tops sit neatly inside the waistband; untucked boxy tops drape over the waistband; outerwear layers naturally over inner tops.
 - Preserve exact fabrics, colors, patterns, buttons, collars, pockets, and stitching with realistic gravity folds and creases.${stylingBlock}
-- Place the person against a seamless cool gallery porcelain backdrop (#EAECEB) with soft diffused fashion daylight and a subtle natural ground shadow. No text, no watermarks, no borders, no extra objects.`;
+- Place the person standing naturally inside a refined 3D architectural infinity-cove photo studio (warm alabaster plaster backdrop #F3F0EA curving seamlessly into a subtle studio floor with soft directional fashion daylight and realistic natural contact shadows beneath their shoes). No text, no watermarks, no borders, no extra objects.`;
 
   const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
     { text: prompt },

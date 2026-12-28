@@ -198,3 +198,36 @@ export function buildOutfitTryOnInstructions(
   const lines = activeGarments.map((g, i) => `${i + 1}. ${describeSilhouetteForTryOn(g, equipped, fitOverrides)}`);
   return lines.join('\n');
 }
+
+const COMBO_SLOT_ORDER: GarmentCategory[] = [
+  'outerwear',
+  'dress',
+  'top',
+  'bottom',
+  'footwear',
+  'headwear',
+  'accessory',
+];
+
+/**
+ * Deterministic cache key for an outfit combo (model + equipped garments + silhouette/tuck fit).
+ * Enables instant realistic try-on previews whenever the user revisits an already-rendered combo.
+ */
+export function buildOutfitComboKey(
+  modelId: string,
+  modelPhotoUrl: string,
+  equipped: Partial<Record<GarmentCategory, Garment>>,
+  fitOverrides: Record<string, FitAdjust>
+): string {
+  const activeSlots: string[] = [];
+  for (const cat of COMBO_SLOT_ORDER) {
+    const g = equipped[cat];
+    if (!g) continue;
+    const resolved = resolveGarmentFit(g, equipped, fitOverrides);
+    activeSlots.push(`${cat}:${g.id}:${resolved.silhouette}:${resolved.tuck ? 't' : 'u'}`);
+  }
+  if (!activeSlots.length) return '';
+  // Short deterministic tag for custom user photo revisions
+  const photoSig = modelPhotoUrl ? `${modelPhotoUrl.length}_${modelPhotoUrl.slice(-16)}` : 'std';
+  return `${modelId}|${photoSig}::${activeSlots.join('|')}`;
+}

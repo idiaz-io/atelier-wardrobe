@@ -8,10 +8,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
-import { AuthCard } from '../src/components/AuthCard';
 import { BrandMark } from '../src/components/BrandMark';
 import { CameraScanner, type CapturedPhotoMeta } from '../src/components/CameraScanner';
 import {
@@ -34,6 +33,8 @@ import type { Garment, GarmentCategory, ModelValidationResult } from '../src/typ
 export default function OnboardingScreen() {
   const router = useRouter();
   const {
+    ready,
+    user,
     garments,
     studioModels,
     model,
@@ -63,6 +64,10 @@ export default function OnboardingScreen() {
     await completeOnboarding();
     router.replace('/(tabs)');
   };
+
+  if (ready && !user) {
+    return <Redirect href="/login" />;
+  }
 
   const handleModelCapture = async (dataUrl: string, label: string, meta?: CapturedPhotoMeta) => {
     setBusy(true);
@@ -343,8 +348,6 @@ export default function OnboardingScreen() {
                 ))}
               </View>
             </View>
-
-            <AuthCard compact onAuthenticated={() => setStep(2)} />
 
             <Pressable style={styles.primaryBtn} onPress={() => setStep(2)}>
               <Text style={styles.primaryBtnText}>Start Setup</Text>

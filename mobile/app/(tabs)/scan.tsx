@@ -1,6 +1,13 @@
 import { useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  Image,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraScanner, type CapturedPhotoMeta } from '../../src/components/CameraScanner';
@@ -8,9 +15,8 @@ import {
   DetectedGarmentsPicker,
   type ItemCutStatus,
 } from '../../src/components/DetectedGarmentsPicker';
-import { GeminiKeyBar } from '../../src/components/GeminiKeyBar';
 import { useAtelier } from '../../src/context/AtelierContext';
-import { API_BASE_URL, COLORS, RADII } from '../../src/constants/theme';
+import { API_BASE_URL, RADII } from '../../src/constants/theme';
 import {
   cleanModelBackdrop,
   detectGarmentsInPhoto,
@@ -22,7 +28,7 @@ import type { Garment, GarmentCategory, ModelValidationResult } from '../../src/
 
 export default function ScanScreen() {
   const router = useRouter();
-  const { addGarment, saveModel, model, studioModels, geminiApiKey, authToken, serverAiReady } = useAtelier();
+  const { addGarment, saveModel, model, studioModels, geminiApiKey, authToken, serverAiReady, theme, isDark } = useAtelier();
   const hasAi = serverAiReady || Boolean(geminiApiKey.trim());
   const [mode, setMode] = useState<'garment' | 'model'>('garment');
   const [busy, setBusy] = useState(false);
@@ -36,6 +42,21 @@ export default function ScanScreen() {
   const [pendingSourcePhoto, setPendingSourcePhoto] = useState<string | null>(null);
   const [detectedItems, setDetectedItems] = useState<DetectedGarmentCandidate[]>([]);
   const [itemStatuses, setItemStatuses] = useState<Record<string, ItemCutStatus>>({});
+
+  const clearResults = () => {
+    setStatus('');
+    setValidation(null);
+    setRecentGarments([]);
+    setDetectedItems([]);
+    setPendingSourcePhoto(null);
+    setItemStatuses({});
+  };
+
+  const hasResultSheet =
+    Boolean(pendingSourcePhoto && detectedItems.length > 0) ||
+    recentGarments.length > 0 ||
+    Boolean(validation) ||
+    Boolean(status);
 
   const cutAndAddSingleItem = async (
     sourceDataUrl: string,
@@ -102,11 +123,11 @@ export default function ScanScreen() {
         }
       }
       if (addedCount > 0 && failedCount === 0) {
-        setStatus(`Added ${addedCount} ${addedCount === 1 ? 'piece' : 'pieces'} to your closet — ready to wear in Fitting.`);
+        setStatus(`Added ${addedCount} ${addedCount === 1 ? 'piece' : 'pieces'} to your closet — ready in Fitting.`);
       } else if (addedCount > 0) {
         setStatus(`Added ${addedCount} ${addedCount === 1 ? 'piece' : 'pieces'}; ${failedCount} failed — tap any failed item to retry.`);
       } else {
-        setStatus('Could not cut out the selected items — check your Gemini API key and try again.');
+        setStatus('Could not cut out the selected items — please try again.');
       }
     } finally {
       setBusy(false);
@@ -116,14 +137,10 @@ export default function ScanScreen() {
 
   const handleCapture = async (dataUrl: string, label: string, meta?: CapturedPhotoMeta) => {
     setBusy(true);
-    setStatus('');
-    setValidation(null);
-    setDetectedItems([]);
-    setPendingSourcePhoto(null);
-    setItemStatuses({});
+    clearResults();
     try {
       if (mode === 'model') {
-        setBusyLabel(hasAi ? 'Checking full-body framing & cutting out your model…' : 'Checking photo quality…');
+        setBusyLabel(hasAi ? 'Creating 3D studio avatar & calibrating landmarks…' : 'Checking photo quality…');
         setCapturedModelRaw(dataUrl);
         const res = await validateModelPhoto(dataUrl, {
           geminiApiKey: geminiApiKey || undefined,
@@ -137,7 +154,7 @@ export default function ScanScreen() {
         if (res.processed) {
           await saveModel({
             id: 'custom-model',
-            label: 'My Photo',
+            label: 'My Avatar',
             photoUrl: res.processed.photoUrl,
             heightCm: 172,
             bodyFit: 'Tailored',
@@ -161,7 +178,7 @@ export default function ScanScreen() {
             if (detection.items.length > 1) {
               setPendingSourcePhoto(dataUrl);
               setDetectedItems(detection.items);
-              setStatus(`Found ${detection.items.length} garments in this photo — select which ones to add to your closet.`);
+              setStatus(`Found ${detection.items.length} garments — select which ones to add to your closet.`);
               return;
             }
             const sole = detection.items[0];
@@ -190,7 +207,7 @@ export default function ScanScreen() {
     const source = capturedModelRaw || model.photoUrl;
     if (!hasAi || !source) return;
     setBusy(true);
-    setBusyLabel('Cutting you out & building studio model…');
+    setBusyLabel('Relighting & cutting out 3D studio avatar…');
     try {
       const res = await cleanModelBackdrop(source, {
         geminiApiKey: geminiApiKey || undefined,
@@ -200,7 +217,7 @@ export default function ScanScreen() {
       });
       if (res.ok) {
         await saveModel({ ...model, photoUrl: res.photoUrl, landmarks: res.landmarks });
-        setStatus('Studio model cutout regenerated — ready in Fitting.');
+        setStatus('3D studio avatar regenerated — ready in Fitting.');
       } else {
         setStatus(res.message);
       }
@@ -244,237 +261,294 @@ export default function ScanScreen() {
     setStatus('Demo jacket added — open Fitting to try it on.');
   };
 
+  const handleModeChange = (next: 'garment' | 'model') => {
+    setMode(next);
+    clearResults();
+  };
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Text style={styles.eyebrow}>BUILT-IN CAMERA · NANO BANANA</Text>
-        <Text style={styles.title}>{mode === 'garment' ? 'Scan garments or outfits' : 'Update my photo'}</Text>
+    <View style={styles.root}>
+      {/* True 100% Full-Screen Edge-to-Edge Camera Studio (Concept B3 / Concept A) */}
+      <CameraScanner
+        mode={mode}
+        onModeChange={handleModeChange}
+        busy={busy}
+        busyLabel={busyLabel}
+        onCaptureDataUrl={handleCapture}
+        onUseDemo={handleDemo}
+        demoLabel={mode === 'garment' ? 'Demo' : 'Studio I'}
+        fullScreen
+        isDark={isDark}
+      />
 
-        <GeminiKeyBar compact />
-
-        <View style={styles.toggle}>
+      {/* Sleek Floating Result / Multi-Garment Sheet Over Full-Screen Camera */}
+      <Modal
+        visible={hasResultSheet && !busy}
+        transparent
+        animationType="slide"
+        onRequestClose={clearResults}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={clearResults}>
           <Pressable
-            style={[styles.toggleBtn, mode === 'garment' && styles.toggleBtnActive]}
-            onPress={() => {
-              setMode('garment');
-              setValidation(null);
-              setStatus('');
-            }}
+            style={[styles.resultSheet, { backgroundColor: theme.surface }]}
+            onPress={() => {}}
           >
-            <Text style={[styles.toggleText, mode === 'garment' && styles.toggleTextActive]}>Garment</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.toggleBtn, mode === 'model' && styles.toggleBtnActive]}
-            onPress={() => {
-              setMode('model');
-              setRecentGarments([]);
-              setDetectedItems([]);
-              setPendingSourcePhoto(null);
-              setStatus('');
-            }}
-          >
-            <Text style={[styles.toggleText, mode === 'model' && styles.toggleTextActive]}>My Photo</Text>
-          </Pressable>
-        </View>
-
-        <CameraScanner
-          mode={mode}
-          busy={busy}
-          busyLabel={busyLabel}
-          onCaptureDataUrl={handleCapture}
-          onUseDemo={handleDemo}
-          demoLabel={mode === 'garment' ? 'Demo Jacket' : 'Studio I'}
-        />
-
-        {pendingSourcePhoto && detectedItems.length > 0 && (
-          <DetectedGarmentsPicker
-            sourceImageUrl={pendingSourcePhoto}
-            items={detectedItems}
-            busy={busy}
-            itemStatuses={itemStatuses}
-            onAddSelected={handleAddSelectedDetected}
-            onDismiss={() => {
-              setDetectedItems([]);
-              setPendingSourcePhoto(null);
-              setItemStatuses({});
-            }}
-          />
-        )}
-
-        {recentGarments.length === 1 && (
-          <View style={styles.previewCard}>
-            <View style={styles.previewStage}>
-              <Image source={{ uri: recentGarments[0].cutoutUrl }} style={styles.previewImg} resizeMode="contain" />
-            </View>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={styles.eyebrow}>{recentGarments[0].category.toUpperCase()}</Text>
-              <Text style={styles.previewTitle}>{recentGarments[0].title}</Text>
-              <Text style={styles.previewSub}>
-                {recentGarments[0].colorName} · {recentGarments[0].brand}
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetEyebrow, { color: theme.inkMuted }]}>
+                {detectedItems.length > 1
+                  ? `${detectedItems.length} GARMENTS DETECTED`
+                  : validation
+                    ? '3D AVATAR SCAN'
+                    : 'STUDIO CUTOUT READY'}
               </Text>
+              <Pressable onPress={clearResults} style={[styles.closeBtn, { backgroundColor: theme.pillBg }]}>
+                <Ionicons name="close" size={18} color={theme.ink} />
+              </Pressable>
             </View>
-          </View>
-        )}
 
-        {recentGarments.length > 1 && (
-          <View style={styles.multiStripCard}>
-            <Text style={styles.eyebrow}>ADDED TO CLOSET ({recentGarments.length})</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.multiStripRow}>
-              {recentGarments.map((g) => (
-                <View key={g.id} style={styles.multiStripItem}>
-                  <View style={styles.multiStripStage}>
-                    <Image source={{ uri: g.cutoutUrl }} style={styles.previewImg} resizeMode="contain" />
-                  </View>
-                  <Text style={styles.multiStripTitle} numberOfLines={1}>
-                    {g.title}
-                  </Text>
-                  <Text style={styles.multiStripCat}>{g.category}</Text>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        {validation && (
-          <View style={styles.checks}>
-            {capturedModelRaw && (
-              <View style={styles.previewCard}>
-                <View style={styles.previewStage}>
-                  <Image source={{ uri: model.photoUrl }} style={styles.previewImg} resizeMode="contain" />
-                </View>
-                <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={styles.previewTitle}>
-                    {validation.valid ? 'Studio Model Cutout Ready' : 'Needs Adjustment'}
-                  </Text>
-                  <Text style={styles.previewSub}>{validation.summary}</Text>
-                  {hasAi ? (
-                    <Pressable style={styles.cleanBtn} onPress={handleCleanBackdrop} disabled={busy}>
-                      <Ionicons name="sparkles" size={13} color="#FFFFFF" />
-                      <Text style={styles.goBtnText}>Re-cut Model</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </View>
-            )}
-            {validation.checks.map((c) => (
-              <View key={c.id} style={[styles.checkRow, c.passed ? styles.checkPass : styles.checkFail]}>
-                <Ionicons
-                  name={c.passed ? 'checkmark-circle' : 'alert-circle'}
-                  size={17}
-                  color={c.passed ? COLORS.valid : COLORS.warn}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.sheetScroll}
+            >
+              {pendingSourcePhoto && detectedItems.length > 0 && (
+                <DetectedGarmentsPicker
+                  sourceImageUrl={pendingSourcePhoto}
+                  items={detectedItems}
+                  busy={busy}
+                  itemStatuses={itemStatuses}
+                  onAddSelected={handleAddSelectedDetected}
+                  onDismiss={clearResults}
                 />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.checkText}>{c.label}</Text>
-                  <Text style={styles.checkDetail}>{c.detail}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
+              )}
 
-        {status ? (
-          <View style={styles.statusBox}>
-            <Text style={styles.statusText}>{status}</Text>
-            <Pressable style={styles.goBtn} onPress={() => router.push('/(tabs)')}>
-              <Text style={styles.goBtnText}>Open Fitting →</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+              {recentGarments.length === 1 && (
+                <View style={[styles.previewCard, { backgroundColor: theme.surfaceMuted }]}>
+                  <View style={[styles.previewStage, { backgroundColor: theme.surface }]}>
+                    <Image source={{ uri: recentGarments[0].cutoutUrl }} style={styles.previewImg} resizeMode="contain" />
+                  </View>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={styles.resultBadgeRow}>
+                      <View style={[styles.swatchDot, { backgroundColor: recentGarments[0].colorHex }]} />
+                      <Text style={[styles.sheetEyebrow, { color: theme.inkMuted }]}>
+                        {recentGarments[0].category.toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={[styles.previewTitle, { color: theme.ink }]}>{recentGarments[0].title}</Text>
+                    <Text style={[styles.previewSub, { color: theme.inkSecondary }]}>
+                      {recentGarments[0].colorName} · {recentGarments[0].brand}
+                    </Text>
+                    <Pressable
+                      style={[styles.primaryBtn, { backgroundColor: theme.ctaBg }]}
+                      onPress={() => {
+                        clearResults();
+                        router.push('/(tabs)');
+                      }}
+                    >
+                      <Text style={[styles.primaryBtnText, { color: theme.ctaText }]}>Try On in Fitting</Text>
+                      <Ionicons name="arrow-forward" size={14} color={theme.ctaText} />
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              {recentGarments.length > 1 && (
+                <View style={{ gap: 10 }}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                    {recentGarments.map((g) => (
+                      <View key={g.id} style={styles.multiItem}>
+                        <View style={[styles.multiStage, { backgroundColor: theme.surfaceMuted }]}>
+                          <Image source={{ uri: g.cutoutUrl }} style={styles.previewImg} resizeMode="contain" />
+                        </View>
+                        <Text style={[styles.multiTitle, { color: theme.ink }]} numberOfLines={1}>
+                          {g.title}
+                        </Text>
+                      </View>
+                    ))}
+                  </ScrollView>
+                  <Pressable
+                    style={[styles.primaryBtn, { backgroundColor: theme.ctaBg, alignSelf: 'stretch', justifyContent: 'center' }]}
+                    onPress={() => {
+                      clearResults();
+                      router.push('/(tabs)');
+                    }}
+                  >
+                    <Text style={[styles.primaryBtnText, { color: theme.ctaText }]}>Open Fitting</Text>
+                    <Ionicons name="arrow-forward" size={14} color={theme.ctaText} />
+                  </Pressable>
+                </View>
+              )}
+
+              {validation && (
+                <View style={{ gap: 10 }}>
+                  {capturedModelRaw && (
+                    <View style={[styles.previewCard, { backgroundColor: theme.surfaceMuted }]}>
+                      <View style={[styles.previewStage, { backgroundColor: theme.surface }]}>
+                        <Image source={{ uri: model.photoUrl }} style={styles.previewImg} resizeMode="contain" />
+                      </View>
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <Text style={[styles.previewTitle, { color: theme.ink }]}>
+                          {validation.valid ? '3D Studio Avatar Ready' : 'Needs Adjustment'}
+                        </Text>
+                        <Text style={[styles.previewSub, { color: theme.inkSecondary }]}>{validation.summary}</Text>
+                        <View style={styles.btnRow}>
+                          <Pressable
+                            style={[styles.primaryBtn, { backgroundColor: theme.ctaBg }]}
+                            onPress={() => {
+                              clearResults();
+                              router.push('/(tabs)');
+                            }}
+                          >
+                            <Text style={[styles.primaryBtnText, { color: theme.ctaText }]}>Open Fitting</Text>
+                          </Pressable>
+                          {hasAi && (
+                            <Pressable
+                              style={[styles.secondaryBtn, { backgroundColor: theme.pillBg }]}
+                              onPress={handleCleanBackdrop}
+                            >
+                              <Text style={[styles.secondaryBtnText, { color: theme.ink }]}>Re-cut</Text>
+                            </Pressable>
+                          )}
+                        </View>
+                      </View>
+                    </View>
+                  )}
+                  {validation.checks.map((c) => (
+                    <View
+                      key={c.id}
+                      style={[
+                        styles.checkRow,
+                        {
+                          backgroundColor: theme.surfaceMuted,
+                          borderColor: c.passed ? 'rgba(31,106,71,0.28)' : 'rgba(179,66,53,0.32)',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={c.passed ? 'checkmark-circle' : 'alert-circle'}
+                        size={17}
+                        color={c.passed ? theme.valid : theme.warn}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.checkText, { color: theme.ink }]}>{c.label}</Text>
+                        <Text style={[styles.checkDetail, { color: theme.inkSecondary }]}>{c.detail}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {status && recentGarments.length === 0 && !validation && detectedItems.length === 0 ? (
+                <View style={{ alignItems: 'center', gap: 12, paddingVertical: 8 }}>
+                  <Text style={[styles.statusText, { color: theme.ink }]}>{status}</Text>
+                  <Pressable
+                    style={[styles.primaryBtn, { backgroundColor: theme.ctaBg }]}
+                    onPress={() => {
+                      clearResults();
+                      router.push('/(tabs)');
+                    }}
+                  >
+                    <Text style={[styles.primaryBtnText, { color: theme.ctaText }]}>Open Fitting</Text>
+                    <Ionicons name="arrow-forward" size={14} color={theme.ctaText} />
+                  </Pressable>
+                </View>
+              ) : null}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.stage },
-  scroll: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: Platform.OS === 'ios' ? 110 : 100, gap: 14 },
-  eyebrow: { fontSize: 10, fontWeight: '600', letterSpacing: 1.8, color: COLORS.inkMuted },
-  title: { fontSize: 30, fontWeight: '400', color: COLORS.ink, letterSpacing: -0.5 },
-  toggle: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.58)',
-    borderRadius: RADII.pill,
-    padding: 3,
-    alignSelf: 'flex-start',
+  root: {
+    flex: 1,
   },
-  toggleBtn: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: RADII.pill },
-  toggleBtnActive: { backgroundColor: COLORS.ink },
-  toggleText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSecondary },
-  toggleTextActive: { color: '#FFFFFF' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(12,12,11,0.44)',
+    justifyContent: 'flex-end',
+  },
+  resultSheet: {
+    maxHeight: '80%',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 32,
+    gap: 12,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.6,
+  },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetScroll: {
+    gap: 12,
+  },
   previewCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.82)',
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
+    borderRadius: 20,
     padding: 12,
   },
   previewStage: {
-    width: 82,
-    height: 102,
-    borderRadius: RADII.sm,
-    backgroundColor: COLORS.stage,
+    width: 88,
+    height: 112,
+    borderRadius: 14,
+    padding: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 6,
   },
   previewImg: { width: '100%', height: '100%' },
-  previewTitle: { fontSize: 15, fontWeight: '600', color: COLORS.ink },
-  previewSub: { fontSize: 12, color: COLORS.inkSecondary, lineHeight: 17 },
-  multiStripCard: {
-    backgroundColor: 'rgba(255,255,255,0.82)',
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
-    padding: 12,
-    gap: 10,
-  },
-  multiStripRow: { gap: 12 },
-  multiStripItem: { width: 92, alignItems: 'center', gap: 4 },
-  multiStripStage: {
-    width: 86,
-    height: 106,
-    borderRadius: RADII.sm,
-    backgroundColor: COLORS.stage,
-    padding: 6,
-  },
-  multiStripTitle: { fontSize: 11.5, fontWeight: '600', color: COLORS.ink, textAlign: 'center', width: '100%' },
-  multiStripCat: { fontSize: 9.5, textTransform: 'uppercase', letterSpacing: 1, color: COLORS.inkMuted },
-  cleanBtn: {
+  resultBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  swatchDot: { width: 8, height: 8, borderRadius: 4 },
+  previewTitle: { fontSize: 15.5, fontWeight: '600' },
+  previewSub: { fontSize: 12, lineHeight: 17 },
+  btnRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  primaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    marginTop: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.ink,
   },
-  checks: { gap: 8 },
+  primaryBtnText: { fontSize: 12, fontWeight: '700' },
+  secondaryBtn: {
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: RADII.pill,
+  },
+  secondaryBtnText: { fontSize: 12, fontWeight: '600' },
+  multiItem: { width: 92, alignItems: 'center', gap: 4 },
+  multiStage: { width: 88, height: 108, borderRadius: 14, padding: 6 },
+  multiTitle: { fontSize: 11.5, fontWeight: '600', textAlign: 'center', width: '100%' },
   checkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    backgroundColor: 'rgba(255,255,255,0.78)',
-    padding: 10,
-    borderRadius: RADII.sm,
+    gap: 10,
+    padding: 12,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: COLORS.hairline,
   },
-  checkPass: { borderColor: 'rgba(31,106,71,0.24)' },
-  checkFail: { borderColor: 'rgba(179,66,53,0.28)' },
-  checkText: { fontSize: 12.5, fontWeight: '600', color: COLORS.ink },
-  checkDetail: { fontSize: 11.5, color: COLORS.inkSecondary, marginTop: 1 },
-  statusBox: {
-    backgroundColor: 'rgba(255,255,255,0.82)',
-    borderRadius: RADII.md,
-    padding: 14,
-    gap: 8,
-    alignItems: 'center',
-  },
-  statusText: { fontSize: 13, color: COLORS.ink, textAlign: 'center' },
-  goBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: RADII.pill, backgroundColor: COLORS.ink },
-  goBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  checkText: { fontSize: 12.5, fontWeight: '600' },
+  checkDetail: { fontSize: 11.5, marginTop: 1 },
+  statusText: { fontSize: 13.5, textAlign: 'center', lineHeight: 20 },
 });

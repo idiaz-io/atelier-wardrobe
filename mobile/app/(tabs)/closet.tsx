@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Image,
   Modal,
@@ -13,16 +13,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAtelier } from '../../src/context/AtelierContext';
-import { COLORS, RADII } from '../../src/constants/theme';
+import { RADII } from '../../src/constants/theme';
 import { inferGarmentSilhouette } from '../../src/utils/outfitLogic';
 import type { Garment, GarmentCategory, GarmentSilhouette } from '../../src/types';
 
-const RAILS: Array<{ id: string; title: string; cats: GarmentCategory[] }> = [
-  { id: 'outerwear', title: 'Outerwear', cats: ['outerwear'] },
-  { id: 'tops', title: 'Tops & Knits', cats: ['top', 'dress'] },
-  { id: 'bottoms', title: 'Trousers & Skirts', cats: ['bottom'] },
-  { id: 'footwear', title: 'Footwear', cats: ['footwear'] },
-  { id: 'acc', title: 'Hats & Bags', cats: ['headwear', 'accessory'] },
+type FilterId = 'all' | 'outerwear' | 'tops' | 'bottoms' | 'footwear' | 'bags';
+
+const FILTERS: Array<{ id: FilterId; label: string; cats?: GarmentCategory[] }> = [
+  { id: 'all', label: 'All' },
+  { id: 'outerwear', label: 'Outerwear', cats: ['outerwear'] },
+  { id: 'tops', label: 'Tops', cats: ['top', 'dress'] },
+  { id: 'bottoms', label: 'Bottoms', cats: ['bottom'] },
+  { id: 'footwear', label: 'Shoes', cats: ['footwear'] },
+  { id: 'bags', label: 'Bags', cats: ['accessory', 'headwear'] },
 ];
 
 const ALL_CATEGORIES: Array<{ id: GarmentCategory; label: string }> = [
@@ -45,6 +48,13 @@ const SILHOUETTE_OPTIONS: Array<{ id: GarmentSilhouette; label: string }> = [
   { id: 'cropped', label: 'Cropped' },
 ];
 
+function formatSilhouetteLabel(sil: GarmentSilhouette): string {
+  return sil
+    .split('-')
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+    .join('-');
+}
+
 export default function ClosetScreen() {
   const router = useRouter();
   const {
@@ -55,8 +65,17 @@ export default function ClosetScreen() {
     removeGarment,
     fitOverrides,
     updateFit,
+    theme,
+    isDark,
   } = useAtelier();
+  const [filter, setFilter] = useState<FilterId>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const visibleGarments = useMemo(() => {
+    const active = FILTERS.find((f) => f.id === filter);
+    if (!active?.cats) return garments;
+    return garments.filter((g) => active.cats!.includes(g.category));
+  }, [garments, filter]);
 
   const selected: Garment | null = selectedId ? garments.find((g) => g.id === selectedId) || null : null;
   const isMine = (id: string) => myGarments.some((g) => g.id === id);
@@ -75,75 +94,123 @@ export default function ClosetScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.stage }]} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Editorial Concept B Closet Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.eyebrow}>MY CLOSET · {garments.length}</Text>
-            <Text style={styles.title}>Floating archive</Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: theme.ink }]}>Closet</Text>
+            <Text style={[styles.countText, { color: theme.inkMuted }]}>{garments.length} pieces</Text>
           </View>
-          <Pressable style={styles.scanBtn} onPress={() => router.push('/(tabs)/scan')}>
-            <Ionicons name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.scanBtnText}>Scan</Text>
+          <Pressable
+            style={[styles.scanBtn, { backgroundColor: theme.ctaBg }]}
+            onPress={() => router.push('/(tabs)/scan')}
+          >
+            <Ionicons name="add" size={15} color={theme.ctaText} />
+            <Text style={[styles.scanBtnText, { color: theme.ctaText }]}>Scan</Text>
           </Pressable>
         </View>
 
-        {RAILS.map((rail) => {
-          const items = garments.filter((g) => rail.cats.includes(g.category));
-          if (!items.length) return null;
-          return (
-            <View key={rail.id} style={styles.rail}>
-              <View style={styles.railHead}>
-                <Text style={styles.railTitle}>{rail.title}</Text>
-                <Text style={styles.railCount}>{items.length}</Text>
-              </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railRow}>
-                {items.map((g) => (
-                  <Pressable key={g.id} style={styles.floatTile} onPress={() => setSelectedId(g.id)}>
-                    <Image source={{ uri: g.cutoutUrl }} style={styles.floatImg} resizeMode="contain" />
-                    <Text style={styles.floatName} numberOfLines={1}>
-                      {g.title}
-                    </Text>
-                    <View style={styles.colorRow}>
-                      <View style={[styles.dot, { backgroundColor: g.colorHex }]} />
-                      <Text style={styles.colorLabel}>{g.colorName}</Text>
+        {/* Horizontal Category Filter Pills */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
+          {FILTERS.map((f) => {
+            const active = filter === f.id;
+            return (
+              <Pressable
+                key={f.id}
+                style={[
+                  styles.filterPill,
+                  {
+                    backgroundColor: active ? theme.ctaBg : theme.card,
+                    borderColor: active ? theme.ctaBg : theme.cardBorder,
+                  },
+                ]}
+                onPress={() => setFilter(f.id)}
+              >
+                <Text style={[styles.filterText, { color: active ? theme.ctaText : theme.inkSecondary }]}>
+                  {f.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Spacious 2-Column Editorial Lookbook Grid */}
+        <View style={styles.grid}>
+          {visibleGarments.map((g) => {
+            const sil = inferGarmentSilhouette(g, fitOverrides[g.id]);
+            return (
+              <Pressable
+                key={g.id}
+                style={[
+                  styles.gridCard,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.cardBorder,
+                  },
+                ]}
+                onPress={() => setSelectedId(g.id)}
+              >
+                <View style={[styles.imgStage, { backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : '#F8F6F2' }]}>
+                  <Image source={{ uri: g.cutoutUrl }} style={styles.cardImg} resizeMode="contain" />
+                </View>
+                <View style={styles.cardBody}>
+                  <Text style={[styles.cardTitle, { color: theme.ink }]} numberOfLines={1}>
+                    {g.title}
+                  </Text>
+                  <View style={styles.metaRow}>
+                    <View style={[styles.dot, { backgroundColor: g.colorHex }]} />
+                    <View style={[styles.silBadge, { backgroundColor: theme.pillBg }]}>
+                      <Text style={[styles.silText, { color: theme.inkSecondary }]}>
+                        {formatSilhouetteLabel(sil)}
+                      </Text>
                     </View>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </View>
-          );
-        })}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
       </ScrollView>
 
+      {/* Garment Inspector & Silhouette/Category Editor Modal */}
       <Modal visible={Boolean(selected)} transparent animationType="fade" onRequestClose={() => setSelectedId(null)}>
         <Pressable style={styles.backdrop} onPress={() => setSelectedId(null)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={[styles.sheet, { backgroundColor: theme.surface }]} onPress={() => {}}>
             {selected && (() => {
               const currentSil = inferGarmentSilhouette(selected, fitOverrides[selected.id]);
               return (
                 <>
                   <Image source={{ uri: selected.cutoutUrl }} style={styles.sheetImg} resizeMode="contain" />
-                  <Text style={styles.eyebrow}>
+                  <Text style={[styles.eyebrow, { color: theme.inkMuted }]}>
                     {selected.brand.toUpperCase()} · {selected.category.toUpperCase()} · {currentSil.toUpperCase()}
                   </Text>
-                  <Text style={styles.sheetTitle}>{selected.title}</Text>
-                  <Text style={styles.sheetSub}>
+                  <Text style={[styles.sheetTitle, { color: theme.ink }]}>{selected.title}</Text>
+                  <Text style={[styles.sheetSub, { color: theme.inkSecondary }]}>
                     {selected.colorName} · {selected.season}
                   </Text>
 
                   <View style={styles.editBlock}>
-                    <Text style={styles.editLabel}>SILHOUETTE / SHAPE</Text>
+                    <Text style={[styles.editLabel, { color: theme.inkMuted }]}>SILHOUETTE / SHAPE</Text>
                     <View style={styles.pillRow}>
                       {SILHOUETTE_OPTIONS.map((opt) => {
                         const active = currentSil === opt.id;
                         return (
                           <Pressable
                             key={opt.id}
-                            style={[styles.chip, active && styles.chipActive]}
+                            style={[
+                              styles.chip,
+                              { backgroundColor: active ? theme.ctaBg : theme.pillBg },
+                            ]}
                             onPress={() => handleSetSilhouette(selected, opt.id)}
                           >
-                            <Text style={[styles.chipText, active && styles.chipTextActive]}>{opt.label}</Text>
+                            <Text style={[styles.chipText, { color: active ? theme.ctaText : theme.inkSecondary }]}>
+                              {opt.label}
+                            </Text>
                           </Pressable>
                         );
                       })}
@@ -152,17 +219,22 @@ export default function ClosetScreen() {
 
                   {isMine(selected.id) && (
                     <View style={styles.editBlock}>
-                      <Text style={styles.editLabel}>CATEGORY</Text>
+                      <Text style={[styles.editLabel, { color: theme.inkMuted }]}>CATEGORY</Text>
                       <View style={styles.pillRow}>
                         {ALL_CATEGORIES.map((cat) => {
                           const active = selected.category === cat.id;
                           return (
                             <Pressable
                               key={cat.id}
-                              style={[styles.chip, active && styles.chipActive]}
+                              style={[
+                                styles.chip,
+                                { backgroundColor: active ? theme.ctaBg : theme.pillBg },
+                              ]}
                               onPress={() => handleSetCategory(selected, cat.id)}
                             >
-                              <Text style={[styles.chipText, active && styles.chipTextActive]}>{cat.label}</Text>
+                              <Text style={[styles.chipText, { color: active ? theme.ctaText : theme.inkSecondary }]}>
+                                {cat.label}
+                              </Text>
                             </Pressable>
                           );
                         })}
@@ -172,24 +244,24 @@ export default function ClosetScreen() {
 
                   <View style={styles.sheetActions}>
                     <Pressable
-                      style={[styles.primaryBtn, { flex: 1 }]}
+                      style={[styles.primaryBtn, { flex: 1, backgroundColor: theme.ctaBg }]}
                       onPress={() => {
                         setSlot(selected.category, selected);
                         setSelectedId(null);
                         router.push('/(tabs)');
                       }}
                     >
-                      <Text style={styles.primaryBtnText}>Wear Now</Text>
+                      <Text style={[styles.primaryBtnText, { color: theme.ctaText }]}>Wear in Fitting</Text>
                     </Pressable>
                     {isMine(selected.id) && (
                       <Pressable
-                        style={styles.deleteBtn}
+                        style={[styles.deleteBtn, { backgroundColor: theme.warnBg }]}
                         onPress={async () => {
                           await removeGarment(selected.id);
                           setSelectedId(null);
                         }}
                       >
-                        <Ionicons name="trash-outline" size={18} color={COLORS.warn} />
+                        <Ionicons name="trash-outline" size={18} color={theme.warn} />
                       </Pressable>
                     )}
                   </View>
@@ -204,109 +276,119 @@ export default function ClosetScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.stage },
-  scroll: { paddingHorizontal: 20, paddingBottom: Platform.OS === 'ios' ? 110 : 100 },
+  safe: { flex: 1 },
+  scroll: { paddingHorizontal: 16, paddingBottom: Platform.OS === 'ios' ? 112 : 100 },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 14,
+    paddingTop: 10,
+    paddingBottom: 14,
   },
-  eyebrow: { fontSize: 10, fontWeight: '600', letterSpacing: 1.6, color: COLORS.inkMuted },
-  title: { fontSize: 30, fontWeight: '400', color: COLORS.ink, letterSpacing: -0.5, marginTop: 2 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+  },
+  title: { fontSize: 30, fontWeight: '500', letterSpacing: -0.6 },
+  countText: { fontSize: 13, fontWeight: '500' },
   scanBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.ink,
-    paddingHorizontal: 14,
+    paddingHorizontal: 15,
     paddingVertical: 9,
     borderRadius: RADII.pill,
   },
-  scanBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  rail: { marginTop: 18 },
-  railHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.hairline,
-    marginBottom: 14,
+  scanBtnText: { fontSize: 12.5, fontWeight: '700' },
+  filterRow: {
+    gap: 8,
+    paddingBottom: 14,
   },
-  railTitle: { fontSize: 22, fontWeight: '400', color: COLORS.ink },
-  railCount: { fontSize: 11, color: COLORS.inkMuted },
-  railRow: { gap: 18, paddingRight: 16 },
-  floatTile: { width: 126, alignItems: 'center', gap: 6 },
-  floatImg: { width: 118, height: 144 },
-  floatName: { fontSize: 11.5, fontWeight: '500', color: COLORS.ink, textAlign: 'center', width: '100%' },
-  colorRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  dot: { width: 8, height: 8, borderRadius: 4, borderWidth: 0.5, borderColor: 'rgba(18,18,17,0.2)' },
-  colorLabel: { fontSize: 10.5, color: COLORS.inkMuted },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  filterText: { fontSize: 12, fontWeight: '600' },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  gridCard: {
+    width: '48%',
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.05,
+    shadowRadius: 14,
+    elevation: 2,
+  },
+  imgStage: {
+    width: '100%',
+    height: 168,
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardImg: { width: '100%', height: '100%' },
+  cardBody: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
+    gap: 6,
+  },
+  cardTitle: { fontSize: 13, fontWeight: '600' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 0.6,
+    borderColor: 'rgba(18,18,17,0.2)',
+  },
+  silBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+  },
+  silText: { fontSize: 10.5, fontWeight: '600' },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(18,18,17,0.34)',
+    backgroundColor: 'rgba(12,12,11,0.42)',
     justifyContent: 'flex-end',
     padding: 18,
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
     borderRadius: RADII.lg,
     padding: 20,
+    gap: 6,
     alignItems: 'center',
-    gap: 6,
   },
-  sheetImg: { width: 148, height: 180, marginBottom: 4 },
-  sheetTitle: { fontSize: 21, fontWeight: '400', color: COLORS.ink, textAlign: 'center' },
-  sheetSub: { fontSize: 13, color: COLORS.inkSecondary },
-  editBlock: {
-    width: '100%',
-    gap: 6,
-    marginTop: 8,
-  },
-  editLabel: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    letterSpacing: 1.4,
-    color: COLORS.inkMuted,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-    backgroundColor: 'rgba(18,18,17,0.06)',
-  },
-  chipActive: {
-    backgroundColor: COLORS.ink,
-  },
-  chipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: COLORS.inkSecondary,
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
-  sheetActions: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 14 },
+  sheetImg: { width: 140, height: 165, marginBottom: 4 },
+  eyebrow: { fontSize: 10, fontWeight: '700', letterSpacing: 1.4 },
+  sheetTitle: { fontSize: 20, fontWeight: '600', textAlign: 'center' },
+  sheetSub: { fontSize: 13 },
+  editBlock: { width: '100%', marginTop: 10, gap: 6 },
+  editLabel: { fontSize: 9.5, fontWeight: '700', letterSpacing: 1.4 },
+  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: RADII.pill },
+  chipText: { fontSize: 11.5, fontWeight: '600' },
+  sheetActions: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 16 },
   primaryBtn: {
-    height: 44,
+    paddingVertical: 13,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.ink,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '600' },
+  primaryBtnText: { fontSize: 13.5, fontWeight: '700' },
   deleteBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: 'rgba(179,66,53,0.25)',
+    width: 48,
+    borderRadius: RADII.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },

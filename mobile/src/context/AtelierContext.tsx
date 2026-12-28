@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
-import { API_BASE_URL } from '../constants/theme';
+import { API_BASE_URL, DARK_THEME, LIGHT_THEME, type ThemeMode, type ThemePalette } from '../constants/theme';
 import {
   authLogin,
   authLogout,
@@ -40,6 +40,13 @@ const STORAGE_HF_TOKEN = 'atelier_mobile_hf_token_v1';
 const STORAGE_AI_PROVIDER = 'atelier_mobile_ai_provider_v1';
 const STORAGE_AUTH_TOKEN = 'atelier_mobile_auth_token_v1';
 const STORAGE_AUTH_USER = 'atelier_mobile_auth_user_v1';
+const STORAGE_THEME_MODE = 'atelier_mobile_theme_mode_v1';
+const STORAGE_COMBO_CACHE = 'atelier_mobile_combo_cache_v1';
+
+interface CachedComboEntry {
+  uri: string;
+  createdAt: number;
+}
 
 export const DEFAULT_MOBILE_MODEL: UserModel = {
   id: 'editorial_f',
@@ -117,6 +124,14 @@ interface AtelierContextValue {
   setHfToken: (t: string) => void;
   geminiApiKey: string;
   setGeminiApiKey: (k: string) => void;
+  themeMode: ThemeMode;
+  isDark: boolean;
+  theme: ThemePalette;
+  setThemeMode: (mode: ThemeMode) => void;
+  toggleTheme: () => void;
+  comboCacheCount: number;
+  getCachedComboRender: (comboKey: string) => string | null;
+  saveComboRender: (comboKey: string, imageUrl: string) => Promise<string>;
 }
 
 const AtelierContext = createContext<AtelierContextValue | null>(null);
@@ -142,6 +157,64 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
   const [aiProvider, setAiProviderState] = useState<'huggingface' | 'gemini'>('gemini');
   const [hfToken, setHfTokenState] = useState('');
   const [geminiApiKey, setGeminiApiKeyState] = useState('');
+  const [themeMode, setThemeModeState] = useState<ThemeMode>('light');
+  const [comboCache, setComboCache] = useState<Record<string, CachedComboEntry>>({});
+
+  const isDark = themeMode === 'dark';
+  const theme = isDark ? DARK_THEME : LIGHT_THEME;
+
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeModeState(mode);
+    AsyncStorage.setItem(STORAGE_THEME_MODE, mode).catch(() => {});
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeModeState((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      AsyncStorage.setItem(STORAGE_THEME_MODE, next).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const getCachedComboRender = useCallback(
+    (comboKey: string): string | null => {
+      if (!comboKey) return null;
+      return comboCache[comboKey]?.uri || null;
+    },
+    [comboCache]
+  );
+
+  const saveComboRender = useCallback(async (comboKey: string, imageUrl: string): Promise<string> => {
+    if (!comboKey || !imageUrl) return imageUrl;
+    const persistedUri = imageUrl.startsWith('data:')
+      ? await persistDataUrlToFile(imageUrl, 'combo')
+      : imageUrl;
+    setComboCache((prev) => {
+      const prevEntry = prev[comboKey];
+      if (prevEntry && prevEntry.uri !== persistedUri) {
+        deleteLocalMediaFile(prevEntry.uri);
+      }
+      const next: Record<string, CachedComboEntry> = {
+        ...prev,
+        [comboKey]: { uri: persistedUri, createdAt: Date.now() },
+      };
+      // Prune LRU beyond 60 cached realistic combos
+      const entries = Object.entries(next);
+      if (entries.length > 60) {
+        entries.sort((a, b) => b[1].createdAt - a[1].createdAt);
+        const kept = entries.slice(0, 60);
+        for (const [, dropped] of entries.slice(60)) {
+          deleteLocalMediaFile(dropped.uri);
+        }
+        const trimmed = Object.fromEntries(kept);
+        AsyncStorage.setItem(STORAGE_COMBO_CACHE, JSON.stringify(trimmed)).catch(() => {});
+        return trimmed;
+      }
+      AsyncStorage.setItem(STORAGE_COMBO_CACHE, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+    return persistedUri;
+  }, []);
 
   const authTokenRef = useRef<string | null>(null);
   authTokenRef.current = authToken;
@@ -274,6 +347,8 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
           savedProvider,
           savedToken,
           savedUserRaw,
+          savedTheme,
+          savedComboCacheRaw,
         ] = await Promise.all([
           AsyncStorage.getItem(STORAGE_ONBOARDED),
           AsyncStorage.getItem(STORAGE_MY_MODEL),
@@ -285,8 +360,12 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem(STORAGE_AI_PROVIDER),
           AsyncStorage.getItem(STORAGE_AUTH_TOKEN),
           AsyncStorage.getItem(STORAGE_AUTH_USER),
+          AsyncStorage.getItem(STORAGE_THEME_MODE),
+          AsyncStorage.getItem(STORAGE_COMBO_CACHE),
         ]);
         if (flag === '1') setOnboarded(true);
+        if (savedTheme === 'light' || savedTheme === 'dark') setThemeModeState(savedTheme);
+        if (savedComboCacheRaw) setComboCache(JSON.parse(savedComboCacheRaw));
         if (savedFitsRaw) setFitOverrides(JSON.parse(savedFitsRaw));
         if (savedLooksRaw) setSavedLooks(JSON.parse(savedLooksRaw));
         if (savedGemini) setGeminiApiKeyState(savedGemini);
@@ -688,6 +767,14 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
         setHfToken,
         geminiApiKey,
         setGeminiApiKey,
+        themeMode,
+        isDark,
+        theme,
+        setThemeMode,
+        toggleTheme,
+        comboCacheCount: Object.keys(comboCache).length,
+        getCachedComboRender,
+        saveComboRender,
       }}
     >
       {children}

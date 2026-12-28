@@ -67,6 +67,19 @@ export async function fetchServerAiStatus(): Promise<{ serverGeminiConfigured: b
 // Authentication & Personal Cloud Closet API
 // ============================================================================
 
+async function safeJson(res: Response): Promise<any> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(
+      res.status === 404
+        ? 'Auth service is updating — redeploy the Cloud Run backend to enable sign-in.'
+        : `Server returned an unexpected response (HTTP ${res.status}).`
+    );
+  }
+}
+
 export async function authSignup(payload: {
   email: string;
   password: string;
@@ -77,7 +90,7 @@ export async function authSignup(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await safeJson(res);
   if (!res.ok || !data.ok) throw new Error(data.error || 'Could not create account.');
   return { token: data.token, user: data.user };
 }
@@ -91,7 +104,7 @@ export async function authLogin(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await safeJson(res);
   if (!res.ok || !data.ok) throw new Error(data.error || 'Could not sign in.');
   return { token: data.token, user: data.user };
 }
@@ -102,7 +115,7 @@ export async function authRedeemCode(code: string): Promise<{ token: string; use
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
   });
-  const data = await res.json();
+  const data = await safeJson(res);
   if (!res.ok || !data.ok) throw new Error(data.error || 'Google sign-in could not be completed.');
   return { token: data.token, user: data.user };
 }

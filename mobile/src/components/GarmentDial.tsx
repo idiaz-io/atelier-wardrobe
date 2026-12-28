@@ -1,12 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  Dimensions,
   Image,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -20,18 +20,18 @@ import Animated, {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants/theme';
 import type { Garment } from '../types';
 
 export interface MobileDialRow {
   id: string;
+  label?: string;
   items: Garment[];
   activeId: string | null;
   compact?: boolean;
   onSelect: (g: Garment | null) => void;
 }
-
-const SCREEN_W = Dimensions.get('window').width;
 
 function triggerTick() {
   if (Platform.OS !== 'web') {
@@ -60,13 +60,13 @@ function DialSlot({
     const opacity = interpolate(
       dist,
       [0, 1, 2, 3.2],
-      [1, 0.42, 0.22, 0.08],
+      [1, 0.48, 0.22, 0.08],
       Extrapolation.CLAMP
     );
     const scale = interpolate(
       dist,
       [0, 1, 2, 3],
-      [1.14, 0.9, 0.82, 0.75],
+      [1.12, 0.88, 0.8, 0.72],
       Extrapolation.CLAMP
     );
     return {
@@ -92,7 +92,7 @@ function DialSlot({
           <Image source={{ uri: item.cutoutUrl }} style={styles.slotImg} resizeMode="contain" />
         ) : (
           <View style={styles.noneCircle}>
-            <Text style={styles.noneText}>∅</Text>
+            <Ionicons name="remove" size={14} color={COLORS.inkMuted} />
           </View>
         )}
       </Pressable>
@@ -100,9 +100,9 @@ function DialSlot({
   );
 }
 
-function DialRow({ row }: { row: MobileDialRow }) {
-  const step = row.compact ? 60 : 68;
-  const rowHeight = row.compact ? 46 : 56;
+function DialRow({ row, containerWidth }: { row: MobileDialRow; containerWidth: number }) {
+  const step = row.compact ? 58 : 66;
+  const rowHeight = row.compact ? 42 : 52;
   const slots: Array<Garment | null> = [null, ...row.items];
   const activeIdx = row.activeId
     ? Math.max(0, slots.findIndex((s) => s?.id === row.activeId))
@@ -150,7 +150,7 @@ function DialRow({ row }: { row: MobileDialRow }) {
   return (
     <GestureDetector gesture={pan}>
       <View style={[styles.rowWrap, { height: rowHeight }]}>
-        <Animated.View style={[styles.strip, { left: Math.min(SCREEN_W, 440) / 2 }, stripStyle]}>
+        <Animated.View style={[styles.strip, { left: containerWidth / 2 }, stripStyle]}>
           {slots.map((item, idx) => (
             <DialSlot
               key={item ? item.id : `none-${row.id}`}
@@ -165,30 +165,48 @@ function DialRow({ row }: { row: MobileDialRow }) {
         </Animated.View>
 
         <LinearGradient
-          colors={[COLORS.stage, 'rgba(234,236,235,0)']}
+          colors={['rgba(246,247,246,1)', 'rgba(246,247,246,0.96)', 'rgba(246,247,246,0)']}
+          locations={[0, 0.45, 1]}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={styles.fadeLeft}
           pointerEvents="none"
         />
         <LinearGradient
-          colors={['rgba(234,236,235,0)', COLORS.stage]}
+          colors={['rgba(246,247,246,0)', 'rgba(246,247,246,0.98)']}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={styles.fadeRight}
           pointerEvents="none"
         />
+
+        {row.label ? (
+          <View style={styles.rowLabelWrap} pointerEvents="none">
+            <Text style={styles.rowLabel}>{row.label}</Text>
+          </View>
+        ) : null}
       </View>
     </GestureDetector>
   );
 }
 
 export function GarmentDial({ rows }: { rows: MobileDialRow[] }) {
+  const [width, setWidth] = useState(360);
+
+  const onLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    if (w > 0 && Math.abs(w - width) > 2) setWidth(w);
+  };
+
   return (
-    <View style={styles.shell}>
-      <View style={styles.axisMarker} />
+    <View style={styles.shell} onLayout={onLayout}>
+      {/* Center Magnetic Selection Column */}
+      <View style={styles.centerReticle} pointerEvents="none">
+        <View style={styles.centerTopTick} />
+      </View>
+
       {rows.map((row) => (
-        <DialRow key={row.id} row={row} />
+        <DialRow key={row.id} row={row} containerWidth={width} />
       ))}
     </View>
   );
@@ -197,17 +215,33 @@ export function GarmentDial({ rows }: { rows: MobileDialRow[] }) {
 const styles = StyleSheet.create({
   shell: {
     width: '100%',
-    maxWidth: 440,
     alignSelf: 'center',
     alignItems: 'center',
-    paddingTop: 4,
+    position: 'relative',
+    paddingVertical: 4,
+    gap: 2,
   },
-  axisMarker: {
-    width: 22,
-    height: 1.5,
+  centerReticle: {
+    position: 'absolute',
+    top: 2,
+    bottom: 2,
+    width: 68,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(18,18,17,0.07)',
+    alignItems: 'center',
+    shadowColor: '#121211',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+  },
+  centerTopTick: {
+    width: 18,
+    height: 2,
     borderRadius: 2,
     backgroundColor: COLORS.ink,
-    marginBottom: 6,
+    marginTop: -1,
   },
   rowWrap: {
     width: '100%',
@@ -230,8 +264,8 @@ const styles = StyleSheet.create({
   slotBtn: {
     width: '100%',
     height: '100%',
-    paddingHorizontal: 4,
-    paddingVertical: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -240,31 +274,41 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   noneCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(18,18,17,0.28)',
+    borderColor: 'rgba(18,18,17,0.16)',
+    backgroundColor: 'rgba(18,18,17,0.03)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  noneText: {
-    fontSize: 13,
-    color: COLORS.inkMuted,
   },
   fadeLeft: {
     position: 'absolute',
     left: 0,
     top: 0,
     bottom: 0,
-    width: 68,
+    width: 82,
   },
   fadeRight: {
     position: 'absolute',
     right: 0,
     top: 0,
     bottom: 0,
-    width: 68,
+    width: 64,
+  },
+  rowLabelWrap: {
+    position: 'absolute',
+    left: 10,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  rowLabel: {
+    fontSize: 8.5,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    color: COLORS.inkMuted,
+    textTransform: 'uppercase',
   },
 });
