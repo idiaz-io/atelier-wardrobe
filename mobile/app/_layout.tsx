@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native';
 import { AtelierProvider, useAtelier } from '../src/context/AtelierContext';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
+import { UpdateBanner } from '../src/components/UpdateBanner';
 
 function RootNavigator() {
   const { isDark, theme } = useAtelier();
@@ -24,6 +25,7 @@ function RootNavigator() {
         <Stack.Screen name="auth" />
         <Stack.Screen name="(tabs)" />
       </Stack>
+      <UpdateBanner />
     </>
   );
 }

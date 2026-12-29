@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Image,
   Platform,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import { useAtelier } from '../../src/context/AtelierContext';
 import { RADII } from '../../src/constants/theme';
@@ -28,6 +30,31 @@ export default function DiscoverScreen() {
     setThemeMode,
     comboCacheCount,
   } = useAtelier();
+  const [updateMsg, setUpdateMsg] = useState('');
+
+  const handleManualUpdateCheck = async () => {
+    if (Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) {
+      setUpdateMsg('OTA updates run automatically in TestFlight / App Store builds.');
+      return;
+    }
+    setUpdateMsg('Checking for updates…');
+    try {
+      const check = await Updates.checkForUpdateAsync();
+      if (!check.isAvailable) {
+        setUpdateMsg("You're on the latest version.");
+        return;
+      }
+      setUpdateMsg('Downloading update & restarting…');
+      const res = await Updates.fetchUpdateAsync();
+      if (res.isNew) {
+        await Updates.reloadAsync();
+      } else {
+        setUpdateMsg("You're on the latest version.");
+      }
+    } catch {
+      setUpdateMsg('Could not check for updates right now.');
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.stage }]} edges={['top']}>
@@ -186,6 +213,12 @@ export default function DiscoverScreen() {
         )}
 
         <View style={styles.footerBox}>
+          <Pressable style={styles.replayBtn} onPress={handleManualUpdateCheck}>
+            <Text style={[styles.replayText, { color: theme.inkSecondary }]}>Check for Updates</Text>
+          </Pressable>
+          {updateMsg ? (
+            <Text style={{ fontSize: 11.5, color: theme.inkMuted, textAlign: 'center' }}>{updateMsg}</Text>
+          ) : null}
           <Pressable
             style={styles.replayBtn}
             onPress={async () => {
