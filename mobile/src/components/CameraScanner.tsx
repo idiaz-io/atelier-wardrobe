@@ -76,29 +76,41 @@ export function CameraScanner({
     fallbackMime: string,
     origWidth?: number,
     origHeight?: number
-  ): Promise<string | null> => {
+  ): Promise<{ dataUrl: string; width?: number; height?: number } | null> => {
     if (uri && Platform.OS !== 'web') {
       try {
+        // Apply EXIF rotation by running manipulateAsync so portrait iPhone photos are upright
+        const maxSide = Math.max(origWidth || 0, origHeight || 0);
         const actions: ImageManipulator.Action[] = [];
-        if (origWidth && origWidth > 1200) {
-          actions.push({ resize: { width: 1200 } });
-        } else if (!origWidth) {
-          actions.push({ resize: { width: 1200 } });
+        if (maxSide > 1400 || !maxSide) {
+          actions.push(
+            (origHeight || 0) >= (origWidth || 0)
+              ? { resize: { height: 1400 } }
+              : { resize: { width: 1400 } }
+          );
         }
         const manipulated = await ImageManipulator.manipulateAsync(uri, actions, {
-          compress: 0.82,
+          compress: 0.84,
           format: ImageManipulator.SaveFormat.JPEG,
           base64: true,
         });
         if (manipulated.base64) {
-          return `data:image/jpeg;base64,${manipulated.base64}`;
+          return {
+            dataUrl: `data:image/jpeg;base64,${manipulated.base64}`,
+            width: manipulated.width,
+            height: manipulated.height,
+          };
         }
       } catch {
         // fall through to original base64
       }
     }
     if (fallbackBase64) {
-      return `data:${fallbackMime};base64,${fallbackBase64}`;
+      return {
+        dataUrl: `data:${fallbackMime};base64,${fallbackBase64}`,
+        width: origWidth,
+        height: origHeight,
+      };
     }
     return null;
   };
@@ -111,11 +123,11 @@ export function CameraScanner({
         base64: true,
         quality: 0.8,
       });
-      const dataUrl = await normalizeCapturedAsset(pic?.uri, pic?.base64, 'image/jpeg', pic?.width, pic?.height);
-      if (dataUrl) {
-        onCaptureDataUrl(dataUrl, mode === 'model' ? 'My Photo' : 'Scanned Piece', {
-          width: pic?.width,
-          height: pic?.height,
+      const out = await normalizeCapturedAsset(pic?.uri, pic?.base64, 'image/jpeg', pic?.width, pic?.height);
+      if (out) {
+        onCaptureDataUrl(out.dataUrl, mode === 'model' ? 'My Photo' : 'Scanned Piece', {
+          width: out.width,
+          height: out.height,
         });
       }
     } catch {
@@ -154,11 +166,11 @@ export function CameraScanner({
     const asset = !result.canceled ? result.assets[0] : null;
     if (asset) {
       const mime = asset.mimeType || 'image/jpeg';
-      const dataUrl = await normalizeCapturedAsset(asset.uri, asset.base64 || undefined, mime, asset.width, asset.height);
-      if (dataUrl) {
-        onCaptureDataUrl(dataUrl, mode === 'model' ? 'My Photo' : 'Library Garment', {
-          width: asset.width,
-          height: asset.height,
+      const out = await normalizeCapturedAsset(asset.uri, asset.base64 || undefined, mime, asset.width, asset.height);
+      if (out) {
+        onCaptureDataUrl(out.dataUrl, mode === 'model' ? 'My Photo' : 'Library Garment', {
+          width: out.width,
+          height: out.height,
         });
       }
     }

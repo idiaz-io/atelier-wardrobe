@@ -226,6 +226,7 @@ app.get('/mobile-auth', (req, res) => {
   const safeCfgJson = JSON.stringify(fbCfg || {}).replace(/</g, '\\u003c');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Atelier-Mobile-Auth', '1');
   res.send(`<!DOCTYPE html>
 <html lang="en">
 <head>

@@ -378,6 +378,8 @@ Respond strictly with valid JSON (no markdown fences):
 Rules:
 - Set fullBodyVisible=false if the photo is a selfie, headshot, chest-up, waist-up, knees-up, or if feet/shoes or top of head are cut off.
 - Set personDetected=false if no human is clearly in the photo.
+- Set standingUpright=true for ANY normal standing photo (including relaxed casual posture, slight head tilt, weight shifted on one leg, hand in pocket, or mirror selfies); only set standingUpright=false if the person is sitting, lying down, or the image itself is rotated sideways/upside-down.
+- Set wellCentered=true as long as the person is reasonably visible within the frame (do not fail for minor off-center margins).
 - Estimate normalized [0..1] body landmarks from the actual person in the photo.`;
 
   const res = await callGeminiJson<VisionModelCheckPayload>(apiKey, [{ text: prompt }, { inlineData: inline }], 0.1);

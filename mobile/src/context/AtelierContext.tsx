@@ -444,6 +444,16 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInWithGoogle = async () => {
+    // Pre-flight check so we never open the web app SPA if Cloud Run hasn't deployed /mobile-auth yet
+    const probe = await fetch(`${API_BASE_URL}/mobile-auth`, { method: 'GET' });
+    const hasBridgeHeader = probe.headers.get('x-atelier-mobile-auth') === '1';
+    const html = await probe.text();
+    if (!hasBridgeHeader && !html.includes('ATELIER — Sign in with Google')) {
+      throw new Error(
+        'Backend sign-in bridge is not live yet — redeploy Cloud Run with the latest code to enable Google Sign-In.'
+      );
+    }
+
     const redirectUri = 'atelier://auth';
     const result = await WebBrowser.openAuthSessionAsync(`${API_BASE_URL}/mobile-auth`, redirectUri);
     if (result.type !== 'success' || !result.url) {
