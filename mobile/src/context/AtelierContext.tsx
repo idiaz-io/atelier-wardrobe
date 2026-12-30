@@ -97,6 +97,7 @@ interface AtelierContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  continueAsGuest: () => Promise<void>;
   signOut: () => Promise<void>;
   model: UserModel;
   saveModel: (m: UserModel) => Promise<void>;
@@ -468,6 +469,24 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
     await applyNewSession(session);
   };
 
+  const continueAsGuest = async () => {
+    const guestUser: AuthUser = {
+      uid: 'guest_local',
+      email: '',
+      displayName: 'ATELIER Studio',
+      photoURL: '',
+      handle: 'studio',
+    };
+    setAuthToken(null);
+    setUser(guestUser);
+    setOnboarded(true);
+    await Promise.all([
+      AsyncStorage.removeItem(STORAGE_AUTH_TOKEN),
+      AsyncStorage.setItem(STORAGE_AUTH_USER, JSON.stringify(guestUser)),
+      AsyncStorage.setItem(STORAGE_ONBOARDED, '1'),
+    ]).catch(() => {});
+  };
+
   const signOut = async () => {
     const tok = authTokenRef.current;
     if (tok) authLogout(tok).catch(() => {});
@@ -750,6 +769,7 @@ export function AtelierProvider({ children }: { children: React.ReactNode }) {
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
+        continueAsGuest,
         signOut,
         model,
         saveModel,

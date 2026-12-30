@@ -37,6 +37,7 @@ export default function LoginGateScreen() {
     signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
+    continueAsGuest,
   } = useAtelier();
 
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -70,6 +71,12 @@ export default function LoginGateScreen() {
     } finally {
       setGoogleBusy(false);
     }
+  };
+
+  const handleContinueAsGuest = async () => {
+    setCoverError('');
+    await continueAsGuest();
+    router.replace('/(tabs)');
   };
 
   const handleEmailSubmit = async () => {
@@ -226,9 +233,14 @@ export default function LoginGateScreen() {
             </Text>
           </Pressable>
 
-          <Text style={[styles.footerNote, { color: theme.inkMuted }]}>
-            Private &amp; synced across your devices
-          </Text>
+          <Pressable
+            style={styles.skipBtn}
+            onPress={handleContinueAsGuest}
+          >
+            <Text style={[styles.skipText, { color: theme.inkSecondary }]}>
+              Enter Studio Now · Skip Sign-In
+            </Text>
+          </Pressable>
         </View>
       </View>
 
@@ -467,6 +479,18 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     textAlign: 'center',
     marginTop: 4,
+  },
+  skipBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    marginTop: 2,
+  },
+  skipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    textDecorationLine: 'underline',
   },
   sheetBackdrop: {
     flex: 1,
