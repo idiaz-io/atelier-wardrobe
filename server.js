@@ -937,8 +937,12 @@ app.get('/r/:garmentId', async (req, res) => {
   }
 });
 
-// Static assets & built Vite SPA
+// Static assets, marketing landing page, & built Vite SPA
 app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { maxAge: '7d' }));
+const LANDING_DIR = path.join(ROOT_DIR, 'landing');
+if (fs.existsSync(LANDING_DIR)) {
+  app.use('/landing', express.static(LANDING_DIR, { maxAge: '1h' }));
+}
 if (fs.existsSync(DIST_DIR)) {
   app.use(
     express.static(DIST_DIR, {

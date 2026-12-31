@@ -10,6 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY server.js index.html tsconfig.json vite.config.ts firebase-applet-config.json ./
 COPY lib ./lib
 COPY public ./public
+COPY landing ./landing
 COPY src ./src
 COPY extension ./extension
 
