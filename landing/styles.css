@@ -39,8 +39,8 @@
   --glass: rgba(20, 22, 26, 0.74);
   --glass-border: rgba(255, 255, 255, 0.11);
   --ink: #f5f3ee;
-  --ink-2: #b5b2aa;
-  --ink-muted: #7e7c76;
+  --ink-2: #c2bfb7;
+  --ink-muted: #9e9b93;
   --hairline: rgba(255, 255, 255, 0.09);
   --cta-bg: #f3efe6;
   --cta-ink: #121211;
@@ -637,9 +637,12 @@ button {
 }
 
 .stage-topbar {
-  position: relative;
-  z-index: 10;
-  padding: 44px 16px 10px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  padding: 46px 14px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -740,8 +743,11 @@ button {
 }
 
 .avatar-stack {
-  position: absolute;
-  inset: 2% 4% 7% 4%;
+  position: relative;
+  height: 86%;
+  aspect-ratio: 2 / 3;
+  margin: auto;
+  margin-top: 16%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -756,7 +762,7 @@ button {
   transition: opacity 0.25s ease;
 }
 
-/* Layered transparent garment overlays calibrated to editorial model landmarks */
+/* Layered transparent garment overlays locked to 2:3 editorial model landmarks */
 .garment-layer {
   position: absolute;
   left: 50%;
@@ -773,30 +779,49 @@ button {
 }
 
 .layer-top {
-  top: 21%;
-  width: 34%;
-  height: 29%;
+  top: 22.5%;
+  width: 46%;
+  height: 27%;
   z-index: 3;
 }
 
 .layer-bottom {
-  top: 43%;
-  width: 35%;
-  height: 45%;
+  top: 42.5%;
+  width: 46%;
+  height: 51%;
   z-index: 2;
 }
 
 .layer-outer {
-  top: 20.5%;
-  width: 43%;
-  height: 46%;
+  top: 21.5%;
+  width: 56%;
+  height: 54%;
   z-index: 4;
+}
+
+.layer-outer[data-garment='trench'] {
+  top: 21.5%;
+  width: 58%;
+  height: 62%;
+}
+
+.layer-outer[data-garment='leather'],
+.layer-outer[data-garment='chore'] {
+  top: 22%;
+  width: 54%;
+  height: 36%;
+}
+
+.layer-outer[data-garment='blazer'] {
+  top: 22%;
+  width: 54%;
+  height: 41%;
 }
 
 .layer-shoes {
   bottom: 0.5%;
-  width: 24%;
-  height: 12%;
+  width: 30%;
+  height: 11%;
   z-index: 5;
 }
 
@@ -1217,18 +1242,18 @@ button {
   inset: 0;
   background: linear-gradient(
     90deg,
-    rgba(246, 244, 240, 0.96) 0%,
-    rgba(246, 244, 240, 0.88) 52%,
-    rgba(246, 244, 240, 0.35) 100%
+    rgba(246, 244, 240, 0.98) 0%,
+    rgba(246, 244, 240, 0.92) 56%,
+    rgba(246, 244, 240, 0.42) 100%
   );
 }
 
 [data-theme='dark'] .cta-scrim {
   background: linear-gradient(
     90deg,
-    rgba(11, 12, 14, 0.96) 0%,
-    rgba(11, 12, 14, 0.86) 54%,
-    rgba(11, 12, 14, 0.38) 100%
+    rgba(11, 12, 14, 0.98) 0%,
+    rgba(11, 12, 14, 0.92) 58%,
+    rgba(11, 12, 14, 0.44) 100%
   );
 }
 

@@ -105,8 +105,10 @@
       if (item?.src) {
         el.src = item.src;
         el.alt = item.title;
+        el.setAttribute('data-garment', item.id || '');
         el.classList.add('is-visible');
       } else {
+        el.removeAttribute('data-garment');
         el.classList.remove('is-visible');
       }
     }
@@ -151,12 +153,14 @@
     }
 
     if (outfitLogicNote) {
-      const outerDesc = state.outer
-        ? `${state.outer.silhouette.toLowerCase()} ${state.outer.title.toLowerCase()}`
-        : 'unlayered base';
-      const bottomDesc = state.bottom
-        ? `${state.bottom.silhouette.toLowerCase()} ${state.bottom.title.toLowerCase()}`
-        : 'tailored base';
+      const describePiece = (item, fallback) => {
+        if (!item) return fallback;
+        const sil = item.silhouette.toLowerCase();
+        const title = item.title.toLowerCase();
+        return title.includes(sil) ? title : `${sil} ${title}`;
+      };
+      const outerDesc = describePiece(state.outer, 'unlayered base');
+      const bottomDesc = describePiece(state.bottom, 'tailored base');
       outfitLogicNote.innerHTML = `<strong>Silhouette Logic Active:</strong> Preserving ${bottomDesc} drape paired with your ${outerDesc} on ${m.label}.`;
     }
   }
