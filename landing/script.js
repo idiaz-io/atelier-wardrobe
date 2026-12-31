@@ -1,285 +1,227 @@
 // ============================================================================
 // ATELIER Landing Page Interactions
-// Theme Switcher · Live 3D Fitting Room · Alabaster/Obsidian Slider · Waitlist
+// Photorealistic AI Try-On Studio · Combo Render Cache · Scanned Inputs View
 // ============================================================================
 
 (() => {
-  // 1. Alabaster Light <-> Obsidian Dark Theme Toggle
-  const root = document.documentElement;
-  const themeBtn = document.getElementById('themeToggle');
-  const themeLabel = document.getElementById('themeLabel');
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-
-  function applyTheme(next) {
-    root.setAttribute('data-theme', next);
-    if (themeLabel) themeLabel.textContent = next === 'dark' ? 'Obsidian' : 'Alabaster';
-    if (metaTheme) metaTheme.setAttribute('content', next === 'dark' ? '#0B0C0E' : '#F6F4F0');
-    try {
-      localStorage.setItem('atelier_landing_theme', next);
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  try {
-    const saved = localStorage.getItem('atelier_landing_theme');
-    if (saved === 'dark' || saved === 'light') applyTheme(saved);
-  } catch {
-    // default light
-  }
-
-  themeBtn?.addEventListener('click', () => {
-    const current = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    applyTheme(current === 'dark' ? 'light' : 'dark');
-  });
-
-  // 2. Duplicate Marquee Items for Seamless Infinite Loop
+  // 1. Duplicate Marquee Items for Seamless Infinite Loop
   const marqueeTrack = document.getElementById('marqueeTrack');
   if (marqueeTrack) {
     marqueeTrack.innerHTML += marqueeTrack.innerHTML;
   }
 
-  // 3. Interactive Live 3D Fitting Room Preview
-  const MODELS = [
-    { label: 'Studio I', src: './assets/models/editorial_f.webp' },
-    { label: 'Studio II', src: './assets/models/editorial_m.webp' },
-  ];
-  let modelIdx = 0;
-
-  const state = {
-    outer: {
+  // 2. Photorealistic AI Try-On Studio
+  const AI_LOOKS = {
+    trench: {
       id: 'trench',
-      title: 'Wool Trench',
-      silhouette: 'Tailored',
-      src: './assets/cutouts/garment_trench.webp',
+      name: 'Parisian Autumn',
+      renderSrc: './assets/renders/look-trench.jpg',
+      fitLabel: 'Tailored Coat + Baggy Drape',
+      sweepLabel: 'Rendering wool trench & pleated drape…',
+      note: 'Renders realistic wool weight, open-coat layering over knitwear, and full baggy trouser drape—then caches this exact combination so revisiting it loads in 0 ms.',
+      pieces: [
+        { title: 'Wool Trench', tag: 'Outerwear · Tailored', src: './assets/cutouts/garment_trench.webp' },
+        { title: 'Cashmere Knit', tag: 'Top · Relaxed', src: './assets/cutouts/garment_knit.webp' },
+        { title: 'Pleated Trousers', tag: 'Bottom · Baggy', src: './assets/cutouts/garment_trousers.webp' },
+        { title: 'Penny Loafers', tag: 'Footwear · Classic', src: './assets/cutouts/garment_loafers.webp' },
+      ],
     },
-    top: {
-      id: 'knit',
-      title: 'Cashmere Knit',
-      silhouette: 'Relaxed',
-      src: './assets/cutouts/garment_knit.webp',
+    leather: {
+      id: 'leather',
+      name: 'Downtown Leather',
+      renderSrc: './assets/renders/look-leather.jpg',
+      fitLabel: 'Relaxed Leather + Wide-Leg',
+      sweepLabel: 'Rendering leather grain & wide-leg denim…',
+      note: 'Preserves full baggy selvedge denim volume and ankle break while rendering natural specular highlights across the espresso calfskin bomber.',
+      pieces: [
+        { title: 'Leather Bomber', tag: 'Outerwear · Relaxed', src: './assets/cutouts/garment_leather_jacket.webp' },
+        { title: 'Heavyweight Tee', tag: 'Top · Boxy', src: './assets/cutouts/garment_tee.webp' },
+        { title: 'Wide-Leg Denim', tag: 'Bottom · Wide-Leg', src: './assets/cutouts/garment_denim.webp' },
+        { title: 'Studio Sneakers', tag: 'Footwear · Low-Top', src: './assets/cutouts/garment_sneakers.webp' },
+      ],
     },
-    bottom: {
-      id: 'trousers',
-      title: 'Pleated Trousers',
-      silhouette: 'Baggy',
-      src: './assets/cutouts/garment_trousers.webp',
+    chore: {
+      id: 'chore',
+      name: 'Tokyo Utility',
+      renderSrc: './assets/renders/look-chore.jpg',
+      fitLabel: 'Boxy Chore + Loose Pleat',
+      sweepLabel: 'Rendering twill structure & loose pleats…',
+      note: 'Maintains the boxy workwear drape of the olive twill chore jacket over a tucked poplin shirt and full-volume pleated wool trousers.',
+      pieces: [
+        { title: 'Olive Chore', tag: 'Outerwear · Boxy', src: './assets/cutouts/garment_olive_chore.webp' },
+        { title: 'Poplin Shirt', tag: 'Top · Tailored', src: './assets/cutouts/garment_shirt.webp' },
+        { title: 'Pleated Trousers', tag: 'Bottom · Baggy', src: './assets/cutouts/garment_trousers.webp' },
+        { title: 'Penny Loafers', tag: 'Footwear · Classic', src: './assets/cutouts/garment_loafers.webp' },
+      ],
     },
-    shoes: {
-      id: 'loafers',
-      title: 'Penny Loafers',
-      silhouette: 'Classic',
-      src: './assets/cutouts/garment_loafers.webp',
+    blazer: {
+      id: 'blazer',
+      name: 'Modern Tailoring',
+      renderSrc: './assets/renders/look-blazer.jpg',
+      fitLabel: 'Oversized Blazer + Wide-Leg',
+      sweepLabel: 'Rendering structured wool & relaxed denim…',
+      note: 'Balances an oversized charcoal wool shoulder line over knitwear and relaxed wide-leg indigo denim with seamless 3-point studio lighting.',
+      pieces: [
+        { title: 'Charcoal Blazer', tag: 'Outerwear · Oversized', src: './assets/cutouts/garment_blazer.webp' },
+        { title: 'Cashmere Knit', tag: 'Top · Relaxed', src: './assets/cutouts/garment_knit.webp' },
+        { title: 'Wide-Leg Denim', tag: 'Bottom · Wide-Leg', src: './assets/cutouts/garment_denim.webp' },
+        { title: 'Studio Sneakers', tag: 'Footwear · Low-Top', src: './assets/cutouts/garment_sneakers.webp' },
+      ],
     },
   };
 
-  const layerEls = {
-    outer: document.getElementById('layerOuter'),
-    top: document.getElementById('layerTop'),
-    bottom: document.getElementById('layerBottom'),
-    shoes: document.getElementById('layerShoes'),
-  };
+  const LOOK_ORDER = ['trench', 'leather', 'chore', 'blazer'];
+  const renderedCache = new Set(['trench']);
+  let activeLookId = 'trench';
+  let previewMode = 'rendered'; // 'rendered' | 'inputs'
+  let renderTimer = null;
 
-  const stageModelImg = document.getElementById('stageModelImg');
-  const activeModelLabel = document.getElementById('activeModelLabel');
+  // Preload all 4 AI render images so switching feels instantaneous
+  LOOK_ORDER.forEach((id) => {
+    const img = new Image();
+    img.src = AI_LOOKS[id].renderSrc;
+  });
+
+  const aiViewport = document.getElementById('aiViewport');
+  const aiRenderImg = document.getElementById('aiRenderImg');
+  const renderSweepLabel = document.getElementById('renderSweepLabel');
+  const inputsOverlay = document.getElementById('inputsOverlay');
+  const inputsFlatlay = document.getElementById('inputsFlatlay');
   const equippedRail = document.getElementById('equippedRail');
+  const pieceStrip = document.getElementById('pieceStrip');
   const fitBadge = document.getElementById('fitBadge');
   const cacheBadge = document.getElementById('cacheBadge');
   const outfitLogicNote = document.getElementById('outfitLogicNote');
-  const seenCombos = new Set();
+  const modeRenderedBtn = document.getElementById('modeRenderedBtn');
+  const modeInputsBtn = document.getElementById('modeInputsBtn');
 
-  function getComboKey() {
-    return [modelIdx, state.outer?.id || '-', state.top?.id || '-', state.bottom?.id || '-', state.shoes?.id || '-'].join('|');
+  function setPreviewMode(mode) {
+    previewMode = mode;
+    const isInputs = mode === 'inputs';
+    inputsOverlay?.classList.toggle('is-open', isInputs);
+    inputsOverlay?.setAttribute('aria-hidden', String(!isInputs));
+    modeRenderedBtn?.classList.toggle('is-active', !isInputs);
+    modeRenderedBtn?.setAttribute('aria-selected', String(!isInputs));
+    modeInputsBtn?.classList.toggle('is-active', isInputs);
+    modeInputsBtn?.setAttribute('aria-selected', String(isInputs));
   }
 
-  function renderStudio() {
-    const m = MODELS[modelIdx];
-    if (stageModelImg) stageModelImg.src = m.src;
-    if (activeModelLabel) activeModelLabel.textContent = m.label;
-
-    // Update layered transparent garment cutouts
-    for (const slot of ['outer', 'top', 'bottom', 'shoes']) {
-      const el = layerEls[slot];
-      const item = state[slot];
-      if (!el) continue;
-      if (item?.src) {
-        el.src = item.src;
-        el.alt = item.title;
-        el.setAttribute('data-garment', item.id || '');
-        el.classList.add('is-visible');
-      } else {
-        el.removeAttribute('data-garment');
-        el.classList.remove('is-visible');
+  function updateCardsUI() {
+    document.querySelectorAll('.look-card').forEach((card) => {
+      const id = card.getAttribute('data-look');
+      card.classList.toggle('is-active', id === activeLookId);
+      const badge = card.querySelector(`[data-status-for="${id}"]`);
+      if (badge) {
+        const cached = renderedCache.has(id);
+        badge.textContent = cached ? '● Cached' : 'Tap to Render';
+        badge.classList.toggle('is-cached', cached);
       }
-    }
-
-    // Update active state on garment picker cards
-    document.querySelectorAll('.garment-card').forEach((card) => {
-      const slot = card.getAttribute('data-slot');
-      const id = card.getAttribute('data-id');
-      const isSelected = Boolean(slot && state[slot] && state[slot].id === id);
-      card.classList.toggle('is-active', isSelected);
-      card.setAttribute('aria-pressed', String(isSelected));
     });
+  }
 
-    // Update right-hand floating rail inside iPhone
+  function populatePieces(look) {
     if (equippedRail) {
-      equippedRail.innerHTML = '';
-      for (const slot of ['outer', 'top', 'bottom', 'shoes']) {
-        const item = state[slot];
-        if (!item) continue;
-        const thumb = document.createElement('div');
-        thumb.className = 'rail-thumb';
-        thumb.title = `${item.title} (${item.silhouette})`;
-        const img = document.createElement('img');
-        img.src = item.src;
-        img.alt = item.title;
-        thumb.appendChild(img);
-        equippedRail.appendChild(thumb);
-      }
+      equippedRail.innerHTML = look.pieces
+        .map(
+          (p) =>
+            `<div class="rail-thumb" title="${p.title} (${p.tag})"><img src="${p.src}" alt="${p.title}" /></div>`
+        )
+        .join('');
     }
-
-    // Update Silhouette & Cache Readout
-    const silhouettes = [state.outer?.silhouette, state.bottom?.silhouette].filter(Boolean);
-    if (fitBadge) {
-      fitBadge.textContent = silhouettes.length ? silhouettes.join(' + ') : 'Minimal Base';
+    if (pieceStrip) {
+      pieceStrip.innerHTML = look.pieces
+        .map(
+          (p) =>
+            `<div class="piece-chip"><img src="${p.src}" alt="${p.title}" /><strong>${p.title}</strong><span>${p.tag}</span></div>`
+        )
+        .join('');
     }
-
-    const comboKey = getComboKey();
-    const isCached = seenCombos.has(comboKey);
-    seenCombos.add(comboKey);
-    if (cacheBadge) {
-      cacheBadge.textContent = isCached ? '● Loaded from Combo Cache' : '● Instant Combo Ready';
-    }
-
-    if (outfitLogicNote) {
-      const describePiece = (item, fallback) => {
-        if (!item) return fallback;
-        const sil = item.silhouette.toLowerCase();
-        const title = item.title.toLowerCase();
-        return title.includes(sil) ? title : `${sil} ${title}`;
-      };
-      const outerDesc = describePiece(state.outer, 'unlayered base');
-      const bottomDesc = describePiece(state.bottom, 'tailored base');
-      outfitLogicNote.innerHTML = `<strong>Silhouette Logic Active:</strong> Preserving ${bottomDesc} drape paired with your ${outerDesc} on ${m.label}.`;
+    if (inputsFlatlay) {
+      inputsFlatlay.innerHTML = look.pieces
+        .map(
+          (p) =>
+            `<div class="flatlay-tile"><img src="${p.src}" alt="${p.title}" /><strong>${p.title}</strong><span>${p.tag}</span></div>`
+        )
+        .join('');
     }
   }
 
-  document.querySelectorAll('.garment-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const slot = card.getAttribute('data-slot');
-      const id = card.getAttribute('data-id');
-      if (!slot || !id) return;
-      if (state[slot]?.id === id) {
-        state[slot] = null;
-      } else {
-        state[slot] = {
-          id,
-          title: card.getAttribute('data-title') || '',
-          silhouette: card.getAttribute('data-silhouette') || 'Tailored',
-          src: card.getAttribute('data-src') || '',
-        };
-      }
-      renderStudio();
-    });
-  });
+  function selectLook(lookId, { forceAnimate = false } = {}) {
+    const look = AI_LOOKS[lookId];
+    if (!look) return;
+    activeLookId = lookId;
+    const alreadyCached = renderedCache.has(lookId);
+    const shouldAnimate = forceAnimate || !alreadyCached;
 
-  document.getElementById('switchModelBtn')?.addEventListener('click', () => {
-    modelIdx = (modelIdx + 1) % MODELS.length;
-    renderStudio();
+    if (renderTimer) {
+      clearTimeout(renderTimer);
+      renderTimer = null;
+    }
+
+    // Always jump back to AI Rendered view when selecting or replaying a render
+    setPreviewMode('rendered');
+    populatePieces(look);
+    if (fitBadge) fitBadge.textContent = look.fitLabel;
+    if (outfitLogicNote) {
+      outfitLogicNote.innerHTML = `<strong>AI Try-On Engine:</strong> ${look.note}`;
+    }
+
+    if (shouldAnimate) {
+      if (renderSweepLabel) renderSweepLabel.textContent = look.sweepLabel;
+      if (cacheBadge) cacheBadge.textContent = '✦ AI Rendering…';
+      aiViewport?.classList.remove('is-rendering');
+      // Force reflow so sweep animation reliably restarts
+      void aiViewport?.offsetWidth;
+      aiViewport?.classList.add('is-rendering');
+
+      renderTimer = setTimeout(() => {
+        if (aiRenderImg) {
+          aiRenderImg.src = look.renderSrc;
+          aiRenderImg.alt = `${look.name} — Photorealistic AI-rendered outfit on ATELIER studio model`;
+        }
+        renderedCache.add(lookId);
+        updateCardsUI();
+        setTimeout(() => {
+          aiViewport?.classList.remove('is-rendering');
+          if (cacheBadge) cacheBadge.textContent = '● AI Rendered · Cached';
+        }, 260);
+      }, 420);
+    } else {
+      aiViewport?.classList.remove('is-rendering');
+      if (aiRenderImg) {
+        aiRenderImg.src = look.renderSrc;
+        aiRenderImg.alt = `${look.name} — Photorealistic AI-rendered outfit on ATELIER studio model`;
+      }
+      if (cacheBadge) cacheBadge.textContent = '● Instant · Combo Cache';
+      updateCardsUI();
+    }
+  }
+
+  document.querySelectorAll('.look-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      const id = card.getAttribute('data-look');
+      if (id) selectLook(id);
+    });
   });
 
   document.getElementById('shuffleLookBtn')?.addEventListener('click', () => {
-    for (const slot of ['outer', 'top', 'bottom', 'shoes']) {
-      const cards = [...document.querySelectorAll(`.garment-card[data-slot="${slot}"]`)];
-      if (!cards.length) continue;
-      const pick = cards[Math.floor(Math.random() * cards.length)];
-      state[slot] = {
-        id: pick.getAttribute('data-id'),
-        title: pick.getAttribute('data-title') || '',
-        silhouette: pick.getAttribute('data-silhouette') || 'Tailored',
-        src: pick.getAttribute('data-src') || '',
-      };
-    }
-    renderStudio();
+    const idx = LOOK_ORDER.indexOf(activeLookId);
+    const nextId = LOOK_ORDER[(idx + 1) % LOOK_ORDER.length];
+    selectLook(nextId);
   });
 
-  document.getElementById('clearLookBtn')?.addEventListener('click', () => {
-    state.outer = {
-      id: 'trench',
-      title: 'Wool Trench',
-      silhouette: 'Tailored',
-      src: './assets/cutouts/garment_trench.webp',
-    };
-    state.top = {
-      id: 'knit',
-      title: 'Cashmere Knit',
-      silhouette: 'Relaxed',
-      src: './assets/cutouts/garment_knit.webp',
-    };
-    state.bottom = {
-      id: 'trousers',
-      title: 'Pleated Trousers',
-      silhouette: 'Baggy',
-      src: './assets/cutouts/garment_trousers.webp',
-    };
-    state.shoes = {
-      id: 'loafers',
-      title: 'Penny Loafers',
-      silhouette: 'Classic',
-      src: './assets/cutouts/garment_loafers.webp',
-    };
-    renderStudio();
+  document.getElementById('replayRenderBtn')?.addEventListener('click', () => {
+    selectLook(activeLookId, { forceAnimate: true });
   });
 
-  renderStudio();
+  modeRenderedBtn?.addEventListener('click', () => setPreviewMode('rendered'));
+  modeInputsBtn?.addEventListener('click', () => setPreviewMode('inputs'));
 
-  // 4. Interactive Alabaster <-> Obsidian Comparison Slider
-  const compareWrap = document.getElementById('compareWrap');
-  const compareOverlay = document.getElementById('compareOverlay');
-  const compareHandle = document.getElementById('compareHandle');
-  let comparePct = 50;
-  let dragging = false;
+  // Initial render
+  populatePieces(AI_LOOKS[activeLookId]);
+  updateCardsUI();
 
-  function setCompare(pct) {
-    comparePct = Math.max(5, Math.min(95, pct));
-    if (compareOverlay) compareOverlay.style.clipPath = `inset(0 ${100 - comparePct}% 0 0)`;
-    if (compareHandle) {
-      compareHandle.style.left = `${comparePct}%`;
-      compareHandle.setAttribute('aria-valuenow', String(Math.round(comparePct)));
-    }
-  }
-
-  function updateFromClientX(clientX) {
-    if (!compareWrap) return;
-    const rect = compareWrap.getBoundingClientRect();
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setCompare(pct);
-  }
-
-  compareWrap?.addEventListener('pointerdown', (e) => {
-    dragging = true;
-    compareWrap.setPointerCapture?.(e.pointerId);
-    updateFromClientX(e.clientX);
-  });
-
-  compareWrap?.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    updateFromClientX(e.clientX);
-  });
-
-  window.addEventListener('pointerup', () => {
-    dragging = false;
-  });
-
-  compareHandle?.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') setCompare(comparePct - 5);
-    if (e.key === 'ArrowRight') setCompare(comparePct + 5);
-  });
-
-  setCompare(50);
-
-  // 5. TestFlight Waitlist Form
+  // 3. TestFlight Waitlist Form
   const waitlistForm = document.getElementById('waitlistForm');
   const waitlistEmail = document.getElementById('waitlistEmail');
   const waitlistStatus = document.getElementById('waitlistStatus');
@@ -302,7 +244,7 @@
     if (waitlistEmail) waitlistEmail.value = '';
   });
 
-  // 6. Subtle Scroll Reveal
+  // 4. Subtle Scroll Reveal
   const revealEls = document.querySelectorAll('.reveal');
   if ('IntersectionObserver' in window) {
     const obs = new IntersectionObserver(

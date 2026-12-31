@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ATELIER — Private 3D Fitting Room &amp; Digital Wardrobe</title>
+    <title>ATELIER — Private 3D Fitting Room &amp; AI Digital Wardrobe</title>
     <meta
       name="description"
-      content="Dress before you get dressed. Photograph your closet once, step into a 3D infinity-cove studio, and preview realistic AI outfits on iOS."
+      content="Dress before you get dressed. Scan your closet once, step into a 3D studio, and see photorealistic AI try-ons that preserve true drape and baggy silhouettes."
     />
     <meta name="theme-color" content="#F6F4F0" />
     <link rel="icon" type="image/png" href="./assets/icon.png" />
@@ -28,20 +28,20 @@
               <rect width="64" height="64" rx="14" fill="currentColor" />
               <path
                 d="M28.6 18C28.6 15.8 30.1 14.3 32 14.3C33.9 14.3 35.4 15.8 35.4 17.7C35.4 19.5 34 20.6 32 21.8V24"
-                stroke="var(--brand-stroke)"
+                stroke="#FFFFFF"
                 stroke-width="2.4"
                 stroke-linecap="round"
               />
               <path
                 d="M18.5 47.5L32 23.8L45.5 47.5"
-                stroke="var(--brand-stroke)"
+                stroke="#FFFFFF"
                 stroke-width="2.5"
                 stroke-linecap="round"
                 stroke-linejoin="round"
               />
               <path
                 d="M24 39.5H40"
-                stroke="var(--brand-stroke)"
+                stroke="#FFFFFF"
                 stroke-width="2.2"
                 stroke-linecap="round"
               />
@@ -51,22 +51,13 @@
         </a>
 
         <div class="nav-links">
-          <a href="#studio">3D Studio</a>
+          <a href="#studio">AI Studio</a>
           <a href="#workflow">How It Works</a>
-          <a href="#themes">Alabaster &amp; Obsidian</a>
-          <a href="#features">Craft</a>
+          <a href="#features">Closet &amp; Scan</a>
         </div>
 
         <div class="nav-actions">
-          <button
-            id="themeToggle"
-            class="theme-pill"
-            type="button"
-            aria-label="Toggle Light and Dark Studio theme"
-          >
-            <span class="theme-dot" aria-hidden="true"></span>
-            <span id="themeLabel">Alabaster</span>
-          </button>
+          <a href="#studio" class="btn btn-outline btn-sm">See AI Try-On</a>
           <a href="#access" class="btn btn-primary btn-sm">Get TestFlight</a>
         </div>
       </nav>
@@ -79,16 +70,16 @@
           <div class="hero-copy reveal">
             <div class="eyebrow">
               <span class="eyebrow-dot"></span>
-              PRIVATE 3D WARDROBE &nbsp;·&nbsp; IOS APP
+              PRIVATE AI WARDROBE &nbsp;·&nbsp; IOS APP
             </div>
             <h1 class="display-xl">
               Dress before you<br />
               <em>get dressed.</em>
             </h1>
             <p class="lead">
-              Step into your private infinity-cove studio. Scan any garment—or an entire
-              outfit at once—preserve true wide-leg and tailored silhouettes, and preview
-              photorealistic AI try-ons in seconds.
+              Photograph your wardrobe once, step into a 3D studio, and preview photorealistic
+              AI try-ons on yourself—with true fabric drape, wide-leg silhouettes, and instant
+              combo memory.
             </p>
 
             <div class="hero-ctas">
@@ -104,48 +95,43 @@
                   />
                 </svg>
               </a>
-              <a href="#studio" class="btn btn-outline btn-lg">Try Interactive Studio</a>
+              <a href="#studio" class="btn btn-outline btn-lg">Try Interactive AI Studio</a>
             </div>
 
             <div class="hero-metrics">
               <div class="metric">
-                <span class="metric-val">3D Studio</span>
-                <span class="metric-label">Cutout avatar &amp; floor shadow</span>
+                <span class="metric-val">AI Try-On Render</span>
+                <span class="metric-label">Real drape, shadows &amp; folds</span>
               </div>
               <div class="metric-divider"></div>
               <div class="metric">
-                <span class="metric-val">Multi-Scan</span>
+                <span class="metric-val">Multi-Garment Scan</span>
                 <span class="metric-label">Split full outfits in 1 photo</span>
               </div>
               <div class="metric-divider"></div>
               <div class="metric">
                 <span class="metric-val">Combo Cache</span>
-                <span class="metric-label">Instant replay of saved fits</span>
+                <span class="metric-label">Zero-wait replay of saved fits</span>
               </div>
             </div>
           </div>
 
-          <!-- Editorial Campaign Card + Floating Studio Preview -->
-          <div class="hero-visual reveal" style="--delay: 0.12s">
+          <!-- Editorial Campaign Card -->
+          <div class="hero-visual reveal" style="--delay: 0.1s">
             <div class="campaign-frame">
               <img
                 src="./assets/hero-light.jpg"
                 alt="ATELIER editorial studio portrait in warm Alabaster daylight"
-                class="campaign-img campaign-img-light"
-              />
-              <img
-                src="./assets/hero-dark.jpg"
-                alt="ATELIER editorial studio portrait in dramatic Obsidian studio light"
-                class="campaign-img campaign-img-dark"
+                class="campaign-img"
               />
               <div class="campaign-scrim"></div>
 
               <div class="campaign-top-bar">
                 <span class="glass-chip">
                   <span class="live-dot"></span>
-                  3-Point Studio Lighting
+                  AI Studio Rendering
                 </span>
-                <span class="glass-chip mono">iOS · Build 9</span>
+                <span class="glass-chip mono">iOS · TestFlight</span>
               </div>
 
               <div class="campaign-bottom-card">
@@ -163,7 +149,7 @@
                 <div class="campaign-card-meta">
                   <div class="campaign-card-title">Parisian Autumn Edit</div>
                   <div class="campaign-card-sub">
-                    3 pieces · Tailored Trench + Baggy Pleated Drape
+                    3 scanned pieces → photorealistic AI render
                   </div>
                 </div>
               </div>
@@ -175,7 +161,6 @@
       <!-- FLOATING WARDROBE MARQUEE -->
       <section class="wardrobe-strip" aria-label="Sample scanned garments">
         <div class="marquee-track" id="marqueeTrack">
-          <!-- Populated cleanly via HTML for instant SSR render -->
           <div class="piece-pill">
             <img src="./assets/cutouts/garment_trench.webp" alt="Wool Trench" />
             <div>
@@ -235,253 +220,204 @@
         </div>
       </section>
 
-      <!-- INTERACTIVE LIVE FITTING ROOM PREVIEW -->
+      <!-- INTERACTIVE PHOTOREALISTIC AI TRY-ON STUDIO -->
       <section id="studio" class="section studio-section">
         <div class="container">
           <div class="section-head reveal">
-            <div class="eyebrow">INTERACTIVE PREVIEW</div>
+            <div class="eyebrow">PHOTOREALISTIC AI TRY-ON</div>
             <h2 class="display-lg">
-              Your private fitting room,<br /><em>always lit to perfection.</em>
+              Real drape and studio lighting.<br /><em>Never sticker paste.</em>
             </h2>
             <p class="section-sub">
-              Tap pieces below to style the live 3D studio stage. ATELIER layers outerwear over
-              knits, preserves wide-leg trouser volume, and caches every AI-rendered combination.
+              Choose an outfit below to see how ATELIER takes flat scanned garments and renders
+              them onto your 3D studio avatar with natural folds, wide-leg trouser volume, and
+              grounded shadows.
             </p>
           </div>
 
           <div class="studio-console reveal">
-            <!-- Left: Live iPhone Frame with Interactive Model Stage -->
+            <!-- Left: Live iPhone Frame with Photorealistic AI Render -->
             <div class="studio-stage-col">
               <div class="iphone-shell">
                 <div class="iphone-notch" aria-hidden="true"></div>
                 <div class="iphone-screen">
                   <div class="stage-topbar">
-                    <button id="switchModelBtn" class="stage-chip" type="button">
-                      <span class="chip-avatar"></span>
-                      <span id="activeModelLabel">Studio I</span>
-                    </button>
+                    <span class="stage-pill-ai">
+                      <span class="sparkle-dot">✦</span>
+                      AI Render
+                    </span>
                     <span class="stage-wordmark">ATELIER</span>
-                    <button id="shuffleLookBtn" class="stage-chip" type="button" title="Shuffle outfit">
-                      ✦ Shuffle
+                    <button id="shuffleLookBtn" class="stage-chip" type="button" title="Try next AI look">
+                      ✦ Next
                     </button>
                   </div>
 
-                  <!-- 3D Infinity-Cove Cyclorama Stage -->
-                  <div class="cyclorama" id="cycloramaStage">
-                    <div class="studio-spotlight"></div>
-                    <div class="studio-floor"></div>
-                    <div class="contact-shadow"></div>
+                  <!-- Photorealistic AI Render Viewport -->
+                  <div class="ai-viewport" id="aiViewport">
+                    <img
+                      id="aiRenderImg"
+                      src="./assets/renders/look-trench.jpg"
+                      alt="Photorealistic AI-rendered outfit on ATELIER studio model"
+                      class="ai-render-img"
+                    />
 
-                    <div class="avatar-stack">
-                      <img
-                        id="stageModelImg"
-                        src="./assets/models/editorial_f.webp"
-                        alt="ATELIER Studio Model"
-                        class="avatar-base"
-                      />
-                      <!-- Layered garment cutouts -->
-                      <img id="layerBottom" class="garment-layer layer-bottom" alt="" />
-                      <img id="layerTop" class="garment-layer layer-top" alt="" />
-                      <img id="layerOuter" class="garment-layer layer-outer" alt="" />
-                      <img id="layerShoes" class="garment-layer layer-shoes" alt="" />
+                    <!-- Flat-Lay Scanned Inputs Overlay (when user toggles "Scanned Pieces") -->
+                    <div class="inputs-overlay" id="inputsOverlay" aria-hidden="true">
+                      <div class="inputs-overlay-head">
+                        <span class="mono">4 SCANNED CUTOUTS</span>
+                        <h4>Flat garments sent to AI Try-On</h4>
+                      </div>
+                      <div class="inputs-flatlay" id="inputsFlatlay"></div>
                     </div>
 
-                    <!-- Floating Active Outfit Stack on Right -->
-                    <div class="equipped-rail" id="equippedRail" aria-label="Equipped garments"></div>
+                    <!-- Shimmer Sweep during AI Render transition -->
+                    <div class="render-sweep" id="renderSweep" aria-hidden="true">
+                      <div class="render-sweep-beam"></div>
+                      <div class="render-sweep-pill">
+                        <span class="spinner-dot"></span>
+                        <span id="renderSweepLabel">Rendering natural fabric drape…</span>
+                      </div>
+                    </div>
+
+                    <!-- Right-hand Floating Scanned Garment Rail -->
+                    <div class="equipped-rail" id="equippedRail" aria-label="Garments in this AI render"></div>
+
+                    <!-- Bottom Floating Mode Switch inside Phone -->
+                    <div class="phone-mode-dock">
+                      <div class="segmented-control" role="tablist" aria-label="Studio preview mode">
+                        <button
+                          id="modeRenderedBtn"
+                          class="seg-btn is-active"
+                          type="button"
+                          role="tab"
+                          aria-selected="true"
+                        >
+                          ✦ AI Rendered
+                        </button>
+                        <button
+                          id="modeInputsBtn"
+                          class="seg-btn"
+                          type="button"
+                          role="tab"
+                          aria-selected="false"
+                        >
+                          Scanned Pieces
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <!-- Bottom Status Bar inside Phone -->
                   <div class="stage-footer">
                     <div class="fit-readout">
-                      <span class="fit-badge" id="fitBadge">Tailored + Wide-Leg</span>
-                      <span class="cache-badge" id="cacheBadge">● Instant Combo Ready</span>
+                      <span class="fit-badge" id="fitBadge">Tailored + Baggy Drape</span>
+                      <span class="cache-badge" id="cacheBadge">● AI Rendered</span>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- Right: Wardrobe Picker Controls -->
+            <!-- Right: AI Outfit Selector & Scanned Garment Breakdown -->
             <div class="studio-controls-col">
               <div class="control-header">
                 <div>
-                  <div class="eyebrow-sm">CLICK TO TRY ON</div>
-                  <h3 class="control-title">Mix &amp; layer real studio cutouts</h3>
+                  <div class="eyebrow-sm">SELECT A LOOK TO RENDER</div>
+                  <h3 class="control-title">From flat cutouts to photorealistic fit</h3>
                 </div>
-                <button id="clearLookBtn" class="text-btn" type="button">Reset Look</button>
+                <button id="replayRenderBtn" class="btn btn-outline btn-sm" type="button">
+                  ✦ Replay AI Render
+                </button>
               </div>
 
-              <div class="slot-group">
-                <div class="slot-label">Outerwear</div>
-                <div class="garment-picker" data-slot="outer">
-                  <button
-                    class="garment-card is-active"
-                    type="button"
-                    data-slot="outer"
-                    data-id="trench"
-                    data-title="Wool Trench"
-                    data-silhouette="Tailored"
-                    data-src="./assets/cutouts/garment_trench.webp"
-                  >
-                    <img src="./assets/cutouts/garment_trench.webp" alt="Wool Trench" />
-                    <span>Wool Trench</span>
-                    <em>Tailored</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="outer"
-                    data-id="leather"
-                    data-title="Leather Bomber"
-                    data-silhouette="Relaxed"
-                    data-src="./assets/cutouts/garment_leather_jacket.webp"
-                  >
-                    <img src="./assets/cutouts/garment_leather_jacket.webp" alt="Leather Bomber" />
-                    <span>Leather Bomber</span>
-                    <em>Relaxed</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="outer"
-                    data-id="chore"
-                    data-title="Olive Chore"
-                    data-silhouette="Boxy"
-                    data-src="./assets/cutouts/garment_olive_chore.webp"
-                  >
-                    <img src="./assets/cutouts/garment_olive_chore.webp" alt="Olive Chore" />
-                    <span>Olive Chore</span>
-                    <em>Boxy</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="outer"
-                    data-id="blazer"
-                    data-title="Charcoal Blazer"
-                    data-silhouette="Oversized"
-                    data-src="./assets/cutouts/garment_blazer.webp"
-                  >
-                    <img src="./assets/cutouts/garment_blazer.webp" alt="Charcoal Blazer" />
-                    <span>Charcoal Blazer</span>
-                    <em>Oversized</em>
-                  </button>
-                </div>
-              </div>
+              <!-- 4 Real AI-Rendered Outfits -->
+              <div class="looks-grid" id="looksGrid">
+                <button class="look-card is-active" type="button" data-look="trench">
+                  <div class="look-card-top">
+                    <div class="look-thumbs">
+                      <img src="./assets/cutouts/garment_trench.webp" alt="Camel Trench" />
+                      <img src="./assets/cutouts/garment_trousers.webp" alt="Pleated Trousers" />
+                    </div>
+                    <span class="look-status" data-status-for="trench">Cached</span>
+                  </div>
+                  <div class="look-name">Parisian Autumn</div>
+                  <div class="look-meta">Camel Trench · Cashmere Knit · Baggy Pleated Trousers</div>
+                  <div class="look-tags">
+                    <span>Tailored Coat</span>
+                    <span>Baggy Drape</span>
+                  </div>
+                </button>
 
-              <div class="slot-group">
-                <div class="slot-label">Tops &amp; Knits</div>
-                <div class="garment-picker" data-slot="top">
-                  <button
-                    class="garment-card is-active"
-                    type="button"
-                    data-slot="top"
-                    data-id="knit"
-                    data-title="Cashmere Knit"
-                    data-silhouette="Relaxed"
-                    data-src="./assets/cutouts/garment_knit.webp"
-                  >
-                    <img src="./assets/cutouts/garment_knit.webp" alt="Cashmere Knit" />
-                    <span>Cashmere Knit</span>
-                    <em>Relaxed</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="top"
-                    data-id="shirt"
-                    data-title="Poplin Shirt"
-                    data-silhouette="Tailored"
-                    data-src="./assets/cutouts/garment_shirt.webp"
-                  >
-                    <img src="./assets/cutouts/garment_shirt.webp" alt="Poplin Shirt" />
-                    <span>Poplin Shirt</span>
-                    <em>Tailored</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="top"
-                    data-id="tee"
-                    data-title="Heavyweight Tee"
-                    data-silhouette="Boxy"
-                    data-src="./assets/cutouts/garment_tee.webp"
-                  >
-                    <img src="./assets/cutouts/garment_tee.webp" alt="Heavyweight Tee" />
-                    <span>Heavyweight Tee</span>
-                    <em>Boxy</em>
-                  </button>
-                </div>
-              </div>
-
-              <div class="slot-group">
-                <div class="slot-label">Bottoms &amp; Footwear</div>
-                <div class="garment-picker" data-slot="bottom-shoes">
-                  <button
-                    class="garment-card is-active"
-                    type="button"
-                    data-slot="bottom"
-                    data-id="trousers"
-                    data-title="Pleated Trousers"
-                    data-silhouette="Baggy"
-                    data-src="./assets/cutouts/garment_trousers.webp"
-                  >
-                    <img src="./assets/cutouts/garment_trousers.webp" alt="Pleated Trousers" />
-                    <span>Pleated Trousers</span>
-                    <em>Baggy</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="bottom"
-                    data-id="denim"
-                    data-title="Wide-Leg Denim"
-                    data-silhouette="Wide-Leg"
-                    data-src="./assets/cutouts/garment_denim.webp"
-                  >
-                    <img src="./assets/cutouts/garment_denim.webp" alt="Wide-Leg Denim" />
+                <button class="look-card" type="button" data-look="leather">
+                  <div class="look-card-top">
+                    <div class="look-thumbs">
+                      <img src="./assets/cutouts/garment_leather_jacket.webp" alt="Leather Bomber" />
+                      <img src="./assets/cutouts/garment_denim.webp" alt="Wide-Leg Denim" />
+                    </div>
+                    <span class="look-status" data-status-for="leather">Tap to Render</span>
+                  </div>
+                  <div class="look-name">Downtown Leather</div>
+                  <div class="look-meta">Espresso Bomber · Heavyweight Tee · Wide-Leg Denim</div>
+                  <div class="look-tags">
+                    <span>Relaxed Leather</span>
                     <span>Wide-Leg Denim</span>
-                    <em>Wide-Leg</em>
-                  </button>
-                  <button
-                    class="garment-card is-active"
-                    type="button"
-                    data-slot="shoes"
-                    data-id="loafers"
-                    data-title="Penny Loafers"
-                    data-silhouette="Classic"
-                    data-src="./assets/cutouts/garment_loafers.webp"
-                  >
-                    <img src="./assets/cutouts/garment_loafers.webp" alt="Penny Loafers" />
-                    <span>Penny Loafers</span>
-                    <em>Classic</em>
-                  </button>
-                  <button
-                    class="garment-card"
-                    type="button"
-                    data-slot="shoes"
-                    data-id="sneakers"
-                    data-title="Studio Sneakers"
-                    data-silhouette="Low-Top"
-                    data-src="./assets/cutouts/garment_sneakers.webp"
-                  >
-                    <img src="./assets/cutouts/garment_sneakers.webp" alt="Studio Sneakers" />
-                    <span>Studio Sneakers</span>
-                    <em>Low-Top</em>
-                  </button>
-                </div>
+                  </div>
+                </button>
+
+                <button class="look-card" type="button" data-look="chore">
+                  <div class="look-card-top">
+                    <div class="look-thumbs">
+                      <img src="./assets/cutouts/garment_olive_chore.webp" alt="Olive Chore" />
+                      <img src="./assets/cutouts/garment_trousers.webp" alt="Stone Trousers" />
+                    </div>
+                    <span class="look-status" data-status-for="chore">Tap to Render</span>
+                  </div>
+                  <div class="look-name">Tokyo Utility</div>
+                  <div class="look-meta">Olive Chore Jacket · Poplin Shirt · Baggy Trousers</div>
+                  <div class="look-tags">
+                    <span>Boxy Cut</span>
+                    <span>Loose Pleat</span>
+                  </div>
+                </button>
+
+                <button class="look-card" type="button" data-look="blazer">
+                  <div class="look-card-top">
+                    <div class="look-thumbs">
+                      <img src="./assets/cutouts/garment_blazer.webp" alt="Charcoal Blazer" />
+                      <img src="./assets/cutouts/garment_denim.webp" alt="Selvedge Denim" />
+                    </div>
+                    <span class="look-status" data-status-for="blazer">Tap to Render</span>
+                  </div>
+                  <div class="look-name">Modern Tailoring</div>
+                  <div class="look-meta">Oversized Charcoal Blazer · Cashmere Knit · Denim</div>
+                  <div class="look-tags">
+                    <span>Oversized Shoulder</span>
+                    <span>Relaxed Break</span>
+                  </div>
+                </button>
               </div>
 
+              <!-- Live 4-Piece Input Breakdown for the Selected AI Render -->
+              <div class="inputs-breakdown">
+                <div class="inputs-breakdown-head">
+                  <span class="slot-label">Scanned Closet Pieces in This Render</span>
+                  <span class="inputs-hint">Tap “Scanned Pieces” on the phone to compare</span>
+                </div>
+                <div class="piece-strip" id="pieceStrip"></div>
+              </div>
+
+              <!-- AI Engine Explanation Banner -->
               <div class="outfit-logic-banner" id="outfitLogicNote">
-                <strong>Silhouette Logic Active:</strong> Keeping wide-leg trouser drape unobstructed
-                under the double-breasted trench with natural shoulder alignment.
+                <strong>AI Try-On Engine:</strong> Renders realistic wool weight, open-coat
+                layering over knitwear, and full baggy trouser drape—then caches this exact
+                combination so revisiting it loads in 0 ms.
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 3-STEP EDITORIAL WORKFLOW -->
+      <!-- 3-STEP WORKFLOW + REAL APP SHOWCASE -->
       <section id="workflow" class="section workflow-section">
         <div class="container">
           <div class="section-head reveal">
@@ -494,73 +430,40 @@
               <div class="step-num">01</div>
               <h3>Create Your 3D Studio Avatar</h3>
               <p>
-                Upload a single full-body photo. ATELIER validates framing, removes clutter cleanly,
-                and relights you inside a seamless cyclorama studio with a grounded floor shadow.
+                Upload one full-body photo. ATELIER checks upright framing, removes clutter cleanly,
+                and relights you inside a seamless cyclorama studio with a natural floor shadow.
               </p>
               <div class="step-tag">Nano Banana Cutout · EXIF-Aware Framing</div>
             </article>
 
             <article class="step-card reveal" style="--delay: 0.08s">
               <div class="step-num">02</div>
-              <h3>Scan One Garment — or an Entire Outfit</h3>
+              <h3>Scan One Piece — or an Entire Outfit</h3>
               <p>
-                Our full-screen Scan Studio detects multiple garments in one photograph, extracts
-                crisp transparent cutouts, and labels each piece’s exact silhouette and length.
+                Our full-screen Scan Studio detects multiple garments in a single photograph,
+                extracts crisp transparent cutouts, and classifies every silhouette automatically.
               </p>
               <div class="step-tag">Multi-Garment Detection · Studio Press</div>
             </article>
 
             <article class="step-card reveal" style="--delay: 0.16s">
               <div class="step-num">03</div>
-              <h3>Layer, Render &amp; Replay Instantly</h3>
+              <h3>Render Realistic Try-Ons &amp; Cache</h3>
               <p>
-                Generate realistic AI try-ons that respect baggy trousers, oversized jackets, and
-                cropped knits. Every rendered combination caches automatically so you never wait twice.
+                Generate photorealistic AI outfits that respect baggy trousers, boxy jackets, and
+                cropped knits. Every rendered combination caches locally so you never wait twice.
               </p>
-              <div class="step-tag">Silhouette Physics · 60-Look Render Cache</div>
+              <div class="step-tag">AI Drape Physics · 60-Combo Render Cache</div>
             </article>
           </div>
-        </div>
-      </section>
 
-      <!-- INTERACTIVE ALABASTER <-> OBSIDIAN COMPARISON SLIDER -->
-      <section id="themes" class="section themes-section">
-        <div class="container">
-          <div class="section-head reveal">
-            <div class="eyebrow">DUAL EDITORIAL THEMES</div>
-            <h2 class="display-lg">
-              Alabaster by day.<br /><em>Obsidian by night.</em>
-            </h2>
-            <p class="section-sub">
-              Drag the studio divider to compare ATELIER’s warm architectural Alabaster theme
-              against dramatic Obsidian dark mode—crafted for both the Fitting Room and Full-Screen
-              Scan Studio.
-            </p>
-          </div>
-
-          <div class="compare-wrap reveal" id="compareWrap">
-            <div class="compare-stage">
-              <img
-                src="./assets/showcase-light.jpg"
-                alt="ATELIER iOS App in Concept B1 Alabaster Light Theme"
-                class="compare-img"
-                draggable="false"
-              />
-              <div class="compare-overlay" id="compareOverlay">
-                <img
-                  src="./assets/showcase-dark.jpg"
-                  alt="ATELIER iOS App in Concept A Obsidian Dark Theme"
-                  class="compare-img"
-                  draggable="false"
-                />
-              </div>
-              <div class="compare-handle" id="compareHandle" role="slider" aria-label="Compare Obsidian and Alabaster themes" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50" tabindex="0">
-                <div class="compare-line"></div>
-                <div class="compare-knob" aria-hidden="true">⇄</div>
-              </div>
-              <span class="compare-pill compare-pill-left">Obsidian Dark</span>
-              <span class="compare-pill compare-pill-right">Alabaster Light</span>
-            </div>
+          <!-- Real iOS Fitting + Full-Screen Multi-Garment Scan Visual -->
+          <div class="app-showcase-frame reveal">
+            <img
+              src="./assets/showcase-light.jpg"
+              alt="ATELIER iOS Fitting Room and Full-Screen Multi-Garment Scan Studio"
+              loading="lazy"
+            />
           </div>
         </div>
       </section>
@@ -579,22 +482,33 @@
             <div class="split-copy">
               <div class="eyebrow">CLOSET &amp; LOOKBOOKS</div>
               <h2 class="display-md">
-                Every piece pressed, cataloged, and ready to swipe.
+                Every piece pressed, cataloged, and ready to wear.
               </h2>
               <p class="section-sub">
-                Browse your wardrobe in a calm gallery filtered by Outerwear, Tops, Bottoms, Shoes,
-                and Accessories—or try curated editorial lookbooks in a single tap.
+                Browse your wardrobe in a serene gallery filtered by Outerwear, Tops, Bottoms,
+                Shoes, and Accessories—or try curated editorial lookbooks in a single tap.
               </p>
 
               <div class="bento-list">
                 <div class="bento-item">
+                  <div class="bento-icon">✦</div>
+                  <div>
+                    <h4>Photorealistic AI Try-On Rendering</h4>
+                    <p>
+                      Instead of flat overlays, ATELIER renders true fabric texture, natural
+                      layering, and studio lighting directly onto your avatar.
+                    </p>
+                  </div>
+                </div>
+
+                <div class="bento-item">
                   <div class="bento-icon">◇</div>
                   <div>
-                    <h4>Silhouette-Aware Fit Engine</h4>
+                    <h4>Silhouette-Aware Outfit Physics</h4>
                     <p>
-                      Recognizes <em>baggy</em>, <em>wide-leg</em>, <em>oversized</em>,
-                      <em>tailored</em>, and <em>cropped</em> garments so trousers keep their true
-                      drape instead of collapsing into skinny fits.
+                      Preserves <em>baggy</em>, <em>wide-leg</em>, <em>oversized</em>,
+                      <em>tailored</em>, and <em>cropped</em> proportions so loose trousers keep
+                      their shape.
                     </p>
                   </div>
                 </div>
@@ -602,21 +516,10 @@
                 <div class="bento-item">
                   <div class="bento-icon">◎</div>
                   <div>
-                    <h4>Full-Screen Studio Scanner</h4>
+                    <h4>Full-Screen Multi-Garment Scanner</h4>
                     <p>
-                      Edge-to-edge viewfinder with one-tap Multi-Garment extraction—photograph an
-                      entire outfit laid on a bed or worn in a mirror and add every piece at once.
-                    </p>
-                  </div>
-                </div>
-
-                <div class="bento-item">
-                  <div class="bento-icon">✦</div>
-                  <div>
-                    <h4>Zero-Wait Combo Memory</h4>
-                    <p>
-                      Every realistic AI try-on combination is indexed and stored locally so
-                      revisiting your favorite outfits loads instantaneously.
+                      Photograph a whole outfit laid out or worn in a mirror—ATELIER detects every
+                      piece and lets you add all of them to your closet in one tap.
                     </p>
                   </div>
                 </div>
@@ -624,10 +527,10 @@
                 <div class="bento-item">
                   <div class="bento-icon">↗</div>
                   <div>
-                    <h4>Personal Cloud Sync &amp; Instant OTA</h4>
+                    <h4>Zero-Wait Combo Memory &amp; Cloud Sync</h4>
                     <p>
-                      Private closets stay synced across devices with Google or Email sign-in, and
-                      new studio upgrades arrive automatically over the air.
+                      Previously rendered outfits load instantaneously from your combo cache, with
+                      private cloud sync across your devices.
                     </p>
                   </div>
                 </div>
@@ -642,8 +545,7 @@
         <div class="container">
           <div class="cta-card reveal">
             <div class="cta-bg">
-              <img src="./assets/hero-light.jpg" alt="" class="cta-img-light" aria-hidden="true" />
-              <img src="./assets/hero-dark.jpg" alt="" class="cta-img-dark" aria-hidden="true" />
+              <img src="./assets/hero-light.jpg" alt="" aria-hidden="true" />
               <div class="cta-scrim"></div>
             </div>
 
@@ -688,13 +590,13 @@
       <div class="container footer-inner">
         <div class="footer-brand">
           <span class="brand-word">ATELIER</span>
-          <p>Private 3D Digital Wardrobe &amp; Virtual Fitting Room.</p>
+          <p>Private 3D Digital Wardrobe &amp; AI Virtual Fitting Room.</p>
         </div>
 
         <div class="footer-links">
-          <a href="#studio">3D Studio</a>
+          <a href="#studio">AI Studio</a>
           <a href="#workflow">How It Works</a>
-          <a href="#themes">Themes</a>
+          <a href="#features">Closet &amp; Scan</a>
           <a href="#access">TestFlight</a>
           <a href="https://github.com/idiaz-io/atelier-wardrobe" target="_blank" rel="noreferrer">
             GitHub
