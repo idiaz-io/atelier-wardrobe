@@ -3,561 +3,193 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ATELIER — Scan Your Closet. Try Anything On Your 3D Model.</title>
+    <title>ATELIER — Your Closet, On You</title>
     <meta
       name="description"
-      content="Turn closet photos into studio-pressed cutouts, import clothes from any online store, create a full-body 3D model of yourself, and preview photorealistic AI outfits."
+      content="Scan your clothes into studio-pressed pieces, try items from any online store, and see realistic AI outfits on your full-body model."
     />
-    <meta name="theme-color" content="#F6F4F0" />
+    <meta name="theme-color" content="#F7F5F0" />
     <link rel="icon" type="image/png" href="./assets/icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <!-- Compact Floating Glass Navigation -->
-    <header class="nav-wrap">
-      <nav class="nav" aria-label="Primary navigation">
-        <a href="#top" class="brand">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none">
-              <rect width="64" height="64" rx="14" fill="currentColor" />
-              <path
-                d="M28.6 18C28.6 15.8 30.1 14.3 32 14.3C33.9 14.3 35.4 15.8 35.4 17.7C35.4 19.5 34 20.6 32 21.8V24"
-                stroke="#FFFFFF"
-                stroke-width="2.4"
-                stroke-linecap="round"
-              />
-              <path
-                d="M18.5 47.5L32 23.8L45.5 47.5"
-                stroke="#FFFFFF"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M24 39.5H40"
-                stroke="#FFFFFF"
-                stroke-width="2.2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </span>
-          <span class="brand-word">ATELIER</span>
-        </a>
-
-        <div class="nav-links">
-          <a href="#workbench" data-jump-tab="tryon">AI Try-On</a>
-          <a href="#workbench" data-jump-tab="scan">Closet Press</a>
-          <a href="#workbench" data-jump-tab="web">Shop Any Link</a>
-          <a href="#workbench" data-jump-tab="model">Your 3D Model</a>
-        </div>
-
-        <div class="nav-actions">
-          <a href="#access" class="btn btn-primary btn-sm">Get iOS TestFlight</a>
-        </div>
-      </nav>
+    <!-- Minimal Header -->
+    <header class="header">
+      <div class="container header-inner">
+        <a href="#top" class="brand">ATELIER</a>
+        <a href="#beta" class="btn btn-primary btn-sm">Get iOS Beta</a>
+      </div>
     </header>
 
     <main id="top">
-      <!-- SCREEN 1: COMPACT SELF-DESCRIPTIVE VISUAL HERO -->
+      <!-- HERO: Pure Editorial Calm + Interactive AI Try-On Right on Canvas -->
       <section class="hero">
-        <div class="hero-grid container">
+        <div class="container hero-grid">
           <div class="hero-copy">
-            <div class="eyebrow">
-              <span class="eyebrow-dot"></span>
-              AI DIGITAL WARDROBE &nbsp;·&nbsp; IOS APP &amp; WEB EXTENSION
-            </div>
-            <h1 class="display-xl">
-              Scan your closet.<br />
-              <em>Try anything on.</em>
+            <h1>
+              Your closet,<br />
+              <em>on you.</em>
             </h1>
-            <p class="lead">
-              Turn messy closet photos into studio-pressed pieces, pull clothes from any online
-              store, and see photorealistic AI outfits on a full-body model of yourself.
+            <p class="hero-sub">
+              Scan your clothes into pressed studio pieces, try items from any online store,
+              and preview realistic AI outfits on your full-body model.
             </p>
-
-            <!-- 4 Visual Capabilities at a Glance (Click any tile to jump right to its live visual demo) -->
-            <div class="scope-grid">
-              <button class="scope-tile" type="button" data-jump-tab="scan">
-                <span class="scope-ico">01</span>
-                <div>
-                  <strong>Scan &amp; Press Closet</strong>
-                  <span>Bed photo → crisp cutouts</span>
-                </div>
-              </button>
-              <button class="scope-tile" type="button" data-jump-tab="web">
-                <span class="scope-ico">02</span>
-                <div>
-                  <strong>Try From Any Store</strong>
-                  <span>Paste a link before buying</span>
-                </div>
-              </button>
-              <button class="scope-tile" type="button" data-jump-tab="model">
-                <span class="scope-ico">03</span>
-                <div>
-                  <strong>Full-Body 3D Model</strong>
-                  <span>Your photo → head-to-toe avatar</span>
-                </div>
-              </button>
-              <button class="scope-tile" type="button" data-jump-tab="tryon">
-                <span class="scope-ico">04</span>
-                <div>
-                  <strong>Photorealistic AI Fit</strong>
-                  <span>Real drape &amp; baggy shapes</span>
-                </div>
-              </button>
-            </div>
-
-            <div class="hero-ctas">
-              <a href="#access" class="btn btn-primary btn-lg">
-                <span>Request iOS TestFlight</span>
-                <svg class="icon-arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path
-                    d="M4.5 10H15.5M15.5 10L10.75 5.25M15.5 10L10.75 14.75"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </a>
-              <a href="#workbench" class="btn btn-outline btn-lg">Interactive Studio ↓</a>
+            <div class="hero-actions">
+              <a href="#beta" class="btn btn-primary">Request iOS TestFlight</a>
+              <a href="#how" class="link-quiet">See how it works</a>
             </div>
           </div>
 
-          <!-- Instant Visual Equation Storyboard (Understood in 2 Seconds) -->
-          <div class="hero-storyboard" aria-label="How ATELIER transforms your photos into AI try-ons">
-            <div class="story-inputs">
-              <button class="story-card story-input-card" type="button" data-jump-tab="model">
-                <span class="story-tag">1 · YOUR PHOTO</span>
-                <img src="./assets/before-model.jpg" alt="Candid full-body user photo in a room" />
-                <div class="story-caption">Full-body selfie</div>
-              </button>
-
-              <div class="story-plus" aria-hidden="true">+</div>
-
-              <button class="story-card story-input-card" type="button" data-jump-tab="scan">
-                <span class="story-tag">2 · CLOSET OR URL</span>
-                <img src="./assets/before-closet.jpg" alt="Clothes photographed on a bed before pressing" />
-                <div class="story-caption">Snap or store link</div>
-              </button>
+          <div class="hero-stage">
+            <div class="stage-frame" id="heroStage">
+              <img
+                id="heroModelImg"
+                src="./assets/renders/look-trench.jpg"
+                alt="Photorealistic AI outfit rendered on ATELIER studio model"
+                class="stage-img"
+              />
+              <div class="stage-shimmer" aria-hidden="true"></div>
             </div>
 
-            <div class="story-arrow-bar">
-              <span class="story-pill">✦ Pressed Cutouts + 3D Avatar + AI Render</span>
+            <!-- 4 Clean Outfit Switchers (No Clutter) -->
+            <div class="look-switcher" role="tablist" aria-label="Preview AI-rendered outfits">
+              <button class="look-pill is-active" type="button" data-look="trench" aria-selected="true">
+                <img src="./assets/cutouts/garment_trench.webp" alt="" />
+                <span>Trench</span>
+              </button>
+              <button class="look-pill" type="button" data-look="leather" aria-selected="false">
+                <img src="./assets/cutouts/garment_leather_jacket.webp" alt="" />
+                <span>Leather</span>
+              </button>
+              <button class="look-pill" type="button" data-look="chore" aria-selected="false">
+                <img src="./assets/cutouts/garment_olive_chore.webp" alt="" />
+                <span>Chore</span>
+              </button>
+              <button class="look-pill" type="button" data-look="blazer" aria-selected="false">
+                <img src="./assets/cutouts/garment_blazer.webp" alt="" />
+                <span>Blazer</span>
+              </button>
             </div>
-
-            <button class="story-card story-output-card" type="button" data-jump-tab="tryon">
-              <span class="story-tag story-tag-dark">✦ RESULT ON YOUR MODEL</span>
-              <div class="story-output-layout">
-                <div class="story-output-photo">
-                  <img src="./assets/renders/look-trench.jpg" alt="Photorealistic AI try-on on 3D studio model" />
-                </div>
-                <div class="story-output-side">
-                  <div class="story-side-label">STUDIO-PRESSED CUTOUTS</div>
-                  <div class="story-cutout-stack">
-                    <div class="story-cutout">
-                      <img src="./assets/cutouts/garment_trench.webp" alt="Pressed Trench" />
-                      <span>Pressed Coat</span>
-                    </div>
-                    <div class="story-cutout">
-                      <img src="./assets/cutouts/garment_trousers.webp" alt="Pressed Trousers" />
-                      <span>Baggy Drape</span>
-                    </div>
-                    <div class="story-cutout">
-                      <img src="./assets/cutouts/garment_loafers.webp" alt="Pressed Loafers" />
-                      <span>Footwear</span>
-                    </div>
-                  </div>
-                  <div class="story-side-cta">Tap to try looks →</div>
-                </div>
-              </div>
-            </button>
           </div>
         </div>
       </section>
 
-      <!-- SCREEN 2: ALL-IN-ONE INTERACTIVE VISUAL WORKBENCH (4 TABS, ZERO SCROLL BLOAT) -->
-      <section id="workbench" class="workbench-section">
+      <!-- 3 AIRY VISUAL STORIES (1 Idea Each · Zero Clutter) -->
+      <section id="how" class="stories">
         <div class="container">
-          <div class="workbench-header">
-            <div>
-              <div class="eyebrow">INTERACTIVE DEMO — EVERYTHING ATELIER DOES</div>
-              <h2 class="display-md">See the whole studio in <em>four live views.</em></h2>
+          <!-- Story 1: Scan & Press -->
+          <div class="story-row">
+            <div class="story-text">
+              <span class="story-num">01</span>
+              <h2>Snap your clothes.<br /><em>We press them.</em></h2>
+              <p>
+                Take a normal photo on your bed or floor. ATELIER removes the background,
+                separates every piece, and saves clean studio-pressed cutouts to your closet.
+              </p>
             </div>
 
-            <!-- 4 Interactive Visual Tabs -->
-            <div class="hub-tabs" role="tablist" aria-label="ATELIER feature views">
-              <button class="hub-tab is-active" type="button" role="tab" aria-selected="true" data-tab="tryon">
-                ✦ AI Try-On
-              </button>
-              <button class="hub-tab" type="button" role="tab" aria-selected="false" data-tab="scan">
-                Closet → Pressed
-              </button>
-              <button class="hub-tab" type="button" role="tab" aria-selected="false" data-tab="web">
-                Shop Any Link
-              </button>
-              <button class="hub-tab" type="button" role="tab" aria-selected="false" data-tab="model">
-                Your 3D Model
-              </button>
+            <div class="story-visual pair-visual">
+              <div class="visual-panel">
+                <img src="./assets/before-closet.jpg" alt="Clothes photographed casually on a bed" class="cover-img" />
+                <span class="caption-subtle">Your photo</span>
+              </div>
+              <div class="visual-arrow" aria-hidden="true">→</div>
+              <div class="visual-panel panel-cutouts">
+                <div class="cutout-duo">
+                  <img src="./assets/cutouts/garment_trench.webp" alt="Studio-pressed camel wool trench" />
+                  <img src="./assets/cutouts/garment_denim.webp" alt="Studio-pressed wide-leg jeans" />
+                </div>
+                <span class="caption-subtle">Studio-pressed</span>
+              </div>
             </div>
           </div>
 
-          <!-- SINGLE UNIFIED INTERACTIVE CARD -->
-          <div class="workbench-card">
-            <!-- TAB 1: PHOTOREALISTIC AI TRY-ON -->
-            <div class="hub-panel is-active" id="panel-tryon" role="tabpanel">
-              <div class="tryon-grid">
-                <div class="studio-stage-col">
-                  <div class="iphone-shell">
-                    <div class="iphone-notch" aria-hidden="true"></div>
-                    <div class="iphone-screen">
-                      <div class="stage-topbar">
-                        <span class="stage-pill-ai"><span class="sparkle-dot">✦</span> AI Render</span>
-                        <span class="stage-wordmark">ATELIER</span>
-                        <button id="shuffleLookBtn" class="stage-chip" type="button">✦ Next</button>
-                      </div>
-
-                      <div class="ai-viewport" id="aiViewport">
-                        <img
-                          id="aiRenderImg"
-                          src="./assets/renders/look-trench.jpg"
-                          alt="Photorealistic AI-rendered outfit on studio model"
-                          class="ai-render-img"
-                        />
-
-                        <div class="inputs-overlay" id="inputsOverlay" aria-hidden="true">
-                          <div class="inputs-overlay-head">
-                            <span class="mono">4 PRESSED PIECES</span>
-                            <h4>Flat cutouts rendered onto you</h4>
-                          </div>
-                          <div class="inputs-flatlay" id="inputsFlatlay"></div>
-                        </div>
-
-                        <div class="render-sweep" id="renderSweep" aria-hidden="true">
-                          <div class="render-sweep-beam"></div>
-                          <div class="render-sweep-pill">
-                            <span class="spinner-dot"></span>
-                            <span id="renderSweepLabel">Rendering natural fabric drape…</span>
-                          </div>
-                        </div>
-
-                        <div class="equipped-rail" id="equippedRail"></div>
-
-                        <div class="phone-mode-dock">
-                          <div class="segmented-control" role="tablist">
-                            <button id="modeRenderedBtn" class="seg-btn is-active" type="button" aria-selected="true">
-                              ✦ AI Rendered
-                            </button>
-                            <button id="modeInputsBtn" class="seg-btn" type="button" aria-selected="false">
-                              Pressed Inputs
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div class="stage-footer">
-                        <span class="fit-badge" id="fitBadge">Tailored Coat + Baggy Drape</span>
-                        <span class="cache-badge" id="cacheBadge">● AI Rendered</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="tryon-controls">
-                  <div class="panel-top-row">
-                    <div>
-                      <span class="eyebrow-sm">CLICK ANY LOOK</span>
-                      <h3 class="panel-title">Real drape &amp; folds — never flat stickers</h3>
-                    </div>
-                    <button id="replayRenderBtn" class="btn btn-outline btn-sm" type="button">
-                      ✦ Replay Render
-                    </button>
-                  </div>
-
-                  <div class="looks-grid">
-                    <button class="look-card is-active" type="button" data-look="trench">
-                      <div class="look-card-top">
-                        <div class="look-thumbs">
-                          <img src="./assets/cutouts/garment_trench.webp" alt="Camel Trench" />
-                          <img src="./assets/cutouts/garment_trousers.webp" alt="Pleated Trousers" />
-                        </div>
-                        <span class="look-status is-cached" data-status-for="trench">● Cached</span>
-                      </div>
-                      <div class="look-name">Parisian Autumn</div>
-                      <div class="look-tags"><span>Tailored Coat</span><span>Baggy Trousers</span></div>
-                    </button>
-
-                    <button class="look-card" type="button" data-look="leather">
-                      <div class="look-card-top">
-                        <div class="look-thumbs">
-                          <img src="./assets/cutouts/garment_leather_jacket.webp" alt="Leather Bomber" />
-                          <img src="./assets/cutouts/garment_denim.webp" alt="Wide-Leg Denim" />
-                        </div>
-                        <span class="look-status" data-status-for="leather">Tap to Render</span>
-                      </div>
-                      <div class="look-name">Downtown Leather</div>
-                      <div class="look-tags"><span>Relaxed Bomber</span><span>Wide-Leg Denim</span></div>
-                    </button>
-
-                    <button class="look-card" type="button" data-look="chore">
-                      <div class="look-card-top">
-                        <div class="look-thumbs">
-                          <img src="./assets/cutouts/garment_olive_chore.webp" alt="Olive Chore" />
-                          <img src="./assets/cutouts/garment_trousers.webp" alt="Pleated Trousers" />
-                        </div>
-                        <span class="look-status" data-status-for="chore">Tap to Render</span>
-                      </div>
-                      <div class="look-name">Tokyo Utility</div>
-                      <div class="look-tags"><span>Boxy Chore</span><span>Loose Pleat</span></div>
-                    </button>
-
-                    <button class="look-card" type="button" data-look="blazer">
-                      <div class="look-card-top">
-                        <div class="look-thumbs">
-                          <img src="./assets/cutouts/garment_blazer.webp" alt="Charcoal Blazer" />
-                          <img src="./assets/cutouts/garment_denim.webp" alt="Wide-Leg Denim" />
-                        </div>
-                        <span class="look-status" data-status-for="blazer">Tap to Render</span>
-                      </div>
-                      <div class="look-name">Modern Tailoring</div>
-                      <div class="look-tags"><span>Oversized Blazer</span><span>Wide-Leg Denim</span></div>
-                    </button>
-                  </div>
-
-                  <div class="piece-strip-wrap">
-                    <div class="slot-label">Scanned Pieces in This Outfit</div>
-                    <div class="piece-strip" id="pieceStrip"></div>
-                  </div>
-                </div>
+          <!-- Story 2: Shop Any Online Store -->
+          <div class="story-row is-reversed">
+            <div class="story-text">
+              <span class="story-num">02</span>
+              <h2>Try from <em>any</em><br />online store.</h2>
+              <p>
+                Paste a link from Zara, COS, Uniqlo, or anywhere online. See how it actually
+                drapes on your body and matches your closet before you buy.
+              </p>
+              <div class="store-pills" aria-label="Try sample online store items">
+                <button class="store-dot is-active" type="button" data-store="trench">zara.com</button>
+                <button class="store-dot" type="button" data-store="leather">cos.com</button>
+                <button class="store-dot" type="button" data-store="chore">uniqlo.com</button>
               </div>
             </div>
 
-            <!-- TAB 2: CLOSET SCAN -> STUDIO PRESSED CUTOUTS -->
-            <div class="hub-panel" id="panel-scan" role="tabpanel">
-              <div class="visual-compare-grid">
-                <div class="visual-box">
-                  <div class="visual-box-bar">
-                    <span class="badge-muted">BEFORE · RAW PHONE PHOTO</span>
-                    <span class="mono-sm">2 garments detected in 1 shot</span>
-                  </div>
-                  <div class="annotated-photo">
-                    <img src="./assets/before-closet.jpg" alt="Raw photo of clothes tossed on a bed" />
-                    <span class="detect-pin pin-1">✓ Wool Trench</span>
-                    <span class="detect-pin pin-2">✓ Wide-Leg Denim</span>
-                  </div>
-                </div>
-
-                <div class="transform-mid">
-                  <div class="transform-circle">→</div>
-                  <span>AI Cutout &amp;<br />Studio Press</span>
-                </div>
-
-                <div class="visual-box visual-box-after">
-                  <div class="visual-box-bar">
-                    <span class="badge-valid">AFTER · STUDIO-PRESSED IN CLOSET</span>
-                    <span class="mono-sm">Zero creases · Transparent</span>
-                  </div>
-                  <div class="pressed-results-grid">
-                    <div class="pressed-card">
-                      <img src="./assets/cutouts/garment_trench.webp" alt="Studio-pressed Camel Wool Trench" />
-                      <strong>Camel Wool Trench</strong>
-                      <span>Outerwear · Tailored · 98% Pressed</span>
-                    </div>
-                    <div class="pressed-card">
-                      <img src="./assets/cutouts/garment_denim.webp" alt="Studio-pressed Wide-Leg Denim" />
-                      <strong>Wide-Leg Selvedge Denim</strong>
-                      <span>Bottom · Wide-Leg · 97% Pressed</span>
-                    </div>
-                  </div>
-                  <div class="mini-action-strip">
-                    <span>✓ Auto-splits multi-garment photos</span>
-                    <span>✓ Tags baggy / tailored silhouette</span>
-                  </div>
-                </div>
+            <div class="story-visual pair-visual">
+              <div class="visual-panel panel-single-cutout">
+                <img id="storeCutoutImg" src="./assets/cutouts/garment_trench.webp" alt="Garment imported from online store" />
+                <span id="storeSourceLabel" class="caption-subtle">From zara.com</span>
+              </div>
+              <div class="visual-arrow" aria-hidden="true">→</div>
+              <div class="visual-panel panel-render">
+                <img id="storeRenderImg" src="./assets/renders/look-trench.jpg" alt="Online store garment rendered on your model" />
+                <span class="caption-subtle">AI try-on on you</span>
               </div>
             </div>
+          </div>
 
-            <!-- TAB 3: IMPORT FROM ANY ONLINE STORE -> TRY BEFORE BUYING -->
-            <div class="hub-panel" id="panel-web" role="tabpanel">
-              <div class="web-tryon-grid">
-                <div class="web-left">
-                  <div class="eyebrow-sm">TRY ONLINE FINDS BEFORE BUYING</div>
-                  <h3 class="panel-title">Paste any product link — see it on yourself</h3>
-
-                  <form id="storeUrlForm" class="fake-browser-bar">
-                    <span class="lock-ico" aria-hidden="true">🌐</span>
-                    <input
-                      id="storeUrlInput"
-                      type="text"
-                      value="https://zara.com/camel-double-breasted-wool-trench"
-                      aria-label="Online store product URL"
-                    />
-                    <button type="submit" class="btn btn-primary btn-sm">Try On</button>
-                  </form>
-
-                  <div class="store-picks">
-                    <button class="store-card is-active" type="button" data-store="trench" data-url="https://zara.com/camel-double-breasted-wool-trench">
-                      <img src="./assets/cutouts/garment_trench.webp" alt="Zara Camel Trench" />
-                      <div>
-                        <span class="store-brand">ZARA · Online Store</span>
-                        <strong>Double-Breasted Trench</strong>
-                        <em>$249 · Click to try on model</em>
-                      </div>
-                    </button>
-
-                    <button class="store-card" type="button" data-store="leather" data-url="https://cos.com/espresso-leather-bomber-jacket">
-                      <img src="./assets/cutouts/garment_leather_jacket.webp" alt="COS Leather Bomber" />
-                      <div>
-                        <span class="store-brand">COS · Online Store</span>
-                        <strong>Espresso Leather Bomber</strong>
-                        <em>$490 · Click to try on model</em>
-                      </div>
-                    </button>
-
-                    <button class="store-card" type="button" data-store="chore" data-url="https://uniqlo.com/olive-twill-utility-chore-jacket">
-                      <img src="./assets/cutouts/garment_olive_chore.webp" alt="Uniqlo Olive Chore" />
-                      <div>
-                        <span class="store-brand">UNIQLO U · Online Store</span>
-                        <strong>Olive Utility Chore Jacket</strong>
-                        <em>$89 · Click to try on model</em>
-                      </div>
-                    </button>
-
-                    <button class="store-card" type="button" data-store="blazer" data-url="https://massimodutti.com/oversized-charcoal-wool-blazer">
-                      <img src="./assets/cutouts/garment_blazer.webp" alt="Massimo Dutti Blazer" />
-                      <div>
-                        <span class="store-brand">MASSIMO DUTTI · Online Store</span>
-                        <strong>Oversized Charcoal Blazer</strong>
-                        <em>$299 · Click to try on model</em>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                <div class="web-right">
-                  <div class="web-result-frame">
-                    <span class="web-result-pill" id="webResultPill">✦ Extracted from zara.com → On Your Model</span>
-                    <img id="webRenderImg" src="./assets/renders/look-trench.jpg" alt="Online store garment rendered on your model" />
-                    <div class="web-extracted-thumb">
-                      <img id="webCutoutImg" src="./assets/cutouts/garment_trench.webp" alt="Extracted store cutout" />
-                      <div>
-                        <strong id="webCutoutTitle">Double-Breasted Trench</strong>
-                        <span id="webCutoutMeta">ZARA · $249 · Saved to Wishlist</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+          <!-- Story 3: Your Full-Body 3D Model -->
+          <div class="story-row">
+            <div class="story-text">
+              <span class="story-num">03</span>
+              <h2>One photo becomes<br /><em>your 3D model.</em></h2>
+              <p>
+                Upload a full-body photo from home. ATELIER clears your room and creates a
+                head-to-toe studio avatar that preserves real proportions and baggy silhouettes.
+              </p>
             </div>
 
-            <!-- TAB 4: YOUR FULL-BODY 3D STUDIO MODEL (HEAD TO FOOTWEAR) -->
-            <div class="hub-panel" id="panel-model" role="tabpanel">
-              <div class="visual-compare-grid">
-                <div class="visual-box">
-                  <div class="visual-box-bar">
-                    <span class="badge-muted">BEFORE · ANY FULL-BODY PHOTO</span>
-                    <span class="mono-sm">Home lighting &amp; room clutter</span>
-                  </div>
-                  <div class="annotated-photo annotated-portrait">
-                    <img src="./assets/before-model.jpg" alt="Raw full-body user photo in a room" />
-                    <span class="detect-pin pin-top">✓ Upright Head-to-Toe</span>
-                    <span class="detect-pin pin-bottom">✓ Full Footwear Captured</span>
-                  </div>
-                </div>
-
-                <div class="transform-mid">
-                  <div class="transform-circle">→</div>
-                  <span>Background Removed<br />+ 3D Studio Stage</span>
-                </div>
-
-                <div class="visual-box visual-box-after">
-                  <div class="visual-box-bar">
-                    <span class="badge-valid">AFTER · YOUR FULL-BODY 3D MODEL</span>
-                    <span class="mono-sm">Head-to-shoes · Ready for Try-On</span>
-                  </div>
-                  <div class="model-after-frame">
-                    <img src="./assets/renders/look-leather.jpg" alt="Clean full-body 3D studio model with grounded shadow" />
-                    <div class="model-callouts">
-                      <span>✓ Clean 3-point studio light</span>
-                      <span>✓ True body &amp; leg proportions</span>
-                      <span>✓ Grounded floor shadow</span>
-                    </div>
-                  </div>
-                </div>
+            <div class="story-visual pair-visual">
+              <div class="visual-panel panel-portrait">
+                <img src="./assets/before-model.jpg" alt="Casual full-body photo taken at home" class="cover-img portrait-img" />
+                <span class="caption-subtle">Home photo</span>
+              </div>
+              <div class="visual-arrow" aria-hidden="true">→</div>
+              <div class="visual-panel panel-render">
+                <img src="./assets/renders/look-leather.jpg" alt="Clean full-body 3D studio model" />
+                <span class="caption-subtle">Your studio model</span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- SCREEN 3: REAL IOS SCREENS + COMPACT TESTFLIGHT INVITE BAR -->
-      <section id="access" class="bottom-section">
-        <div class="container">
-          <!-- Compact 2-Up Real iPhone App Preview -->
-          <div class="app-strip">
-            <figure class="app-shot">
-              <img
-                src="./assets/showcase-light.jpg"
-                alt="ATELIER iOS Fitting Room and Full-Screen Multi-Garment Scan Studio"
-                loading="lazy"
-              />
-              <figcaption>
-                <strong>Fitting Room &amp; Full-Screen Scanner</strong>
-                <span>Swipe outfits or photograph multiple pieces in one frame</span>
-              </figcaption>
-            </figure>
+      <!-- MINIMALIST CTA -->
+      <section id="beta" class="cta">
+        <div class="container cta-inner">
+          <h2>Dress before you <em>get dressed.</em></h2>
+          <p>Private iOS TestFlight beta. Leave your Apple ID email for an invite.</p>
 
-            <figure class="app-shot">
-              <img
-                src="./assets/showcase-closet.jpg"
-                alt="ATELIER Digital Closet Grid and Curated Lookbooks"
-                loading="lazy"
-              />
-              <figcaption>
-                <strong>Pressed Digital Closet &amp; Lookbooks</strong>
-                <span>Every owned piece and saved online find organized by category</span>
-              </figcaption>
-            </figure>
-          </div>
-
-          <!-- Sleek Horizontal Early Access Bar -->
-          <div class="access-bar">
-            <div class="access-copy">
-              <div class="eyebrow-sm">PRIVATE BETA · IOS TESTFLIGHT</div>
-              <h2 class="access-title">Try ATELIER on your iPhone.</h2>
-            </div>
-
-            <form id="waitlistForm" class="waitlist-form" novalidate>
-              <label class="sr-only" for="waitlistEmail">Apple ID email for TestFlight</label>
-              <input
-                id="waitlistEmail"
-                type="email"
-                required
-                placeholder="Enter your Apple ID email"
-                autocomplete="email"
-              />
-              <button type="submit" class="btn btn-primary btn-lg">Request Invite</button>
-            </form>
-          </div>
+          <form id="waitlistForm" class="waitlist-form" novalidate>
+            <label class="sr-only" for="waitlistEmail">Apple ID email</label>
+            <input
+              id="waitlistEmail"
+              type="email"
+              required
+              placeholder="name@icloud.com"
+              autocomplete="email"
+            />
+            <button type="submit" class="btn btn-primary">Request Invite</button>
+          </form>
           <p id="waitlistStatus" class="waitlist-status" aria-live="polite"></p>
         </div>
       </section>
     </main>
 
-    <!-- SINGLE-LINE FOOTER -->
     <footer class="footer">
       <div class="container footer-inner">
-        <div class="footer-left">
-          <span class="brand-word">ATELIER</span>
-          <span class="footer-sep">·</span>
-          <span>Scan · Press · Shop Any Link · AI Try-On</span>
-        </div>
+        <span class="brand-sm">ATELIER</span>
         <div class="footer-right">
           <a href="https://github.com/idiaz-io/atelier-wardrobe" target="_blank" rel="noreferrer">GitHub</a>
           <span>© 2026 idiaz, LLC</span>
