@@ -657,22 +657,29 @@ export async function cutoutGarmentWithNanoBanana(
   const silhouetteCue = targetItem?.silhouette ? `, ${targetItem.silhouette} silhouette` : '';
   const hintText = targetItem?.category || categoryHint ? ` [category: ${targetItem?.category || categoryHint}${silhouetteCue}]` : '';
 
+  const colorHintStr = `${targetItem?.colorName || ''} ${targetItem?.title || ''} ${targetItem?.visualCue || ''}`;
+  const useChromaGreen = /\b(pink|magenta|fuchsia|purple|lavender|plum|violet|rose|berry|burgundy|wine|red)\b/i.test(colorHintStr);
+  const chromaHex = useChromaGreen ? '#00FF00' : '#FF00FF';
+  const chromaName = useChromaGreen ? 'pure vivid chroma-key green (#00FF00)' : 'pure vivid chroma-key magenta (#FF00FF)';
+
   const cutoutPrompt = targetTitle
     ? `This photograph may contain multiple garments or a full outfit. Extract ONLY this single target item: "${targetTitle}"${targetCue}${hintText}.
-Render ONLY that single target item as a crisp luxury e-commerce flat-lay / ghost-mannequin studio product photograph centered with generous white margin on a completely flat, solid pure white #FFFFFF background.
+Render ONLY that single target item as a crisp luxury e-commerce flat-lay / ghost-mannequin studio product photograph centered with generous margin on a completely flat, solid, unlit ${chromaName} background.
 Strict rules:
 - Completely EXCLUDE and REMOVE every other clothing item, layer, shoe, accessory, person, skin, hands, body parts, hangers, bed, floor, walls, tags, clutter, and ALL cast shadows or drop shadows.
+- STRICTLY preserve EVERY stripe, check, plaid, print, white/ivory/cream band, collar, cuff, button, zipper, and stitching with crisp exact edges — keep white and light fabrics neutral and NEVER let the ${chromaHex} background tint or spill onto the garment.
 - STRICTLY preserve the garment's true cut, volume, and proportions — if trousers are baggy, wide-leg, or flared, keep the full wide leg width and loose silhouette (do NOT slim or taper them); if a jacket/top is oversized, boxy, or cropped, preserve that exact boxy or cropped shape.
-- Reconstruct any portion of the target item naturally if slightly overlapped by another layer, while faithfully preserving its exact original color, fabric texture, pattern, prints, logos, buttons, zippers, collar, and stitching.
+- Reconstruct any portion of the target item naturally if slightly overlapped by another layer, while faithfully preserving its exact original colors and fabric texture.
 - Smooth out heavy unintentional creases while keeping the natural garment structure, and keep the ENTIRE target item inside the frame with nothing cropped.
-- Uniform pure #FFFFFF white background everywhere around the item. No text, no watermarks, no mannequin parts.`
-    : `Extract ONLY the single primary clothing item, pair of shoes, or fashion accessory${hintText} from this photograph and render it as a crisp luxury e-commerce flat-lay / ghost-mannequin studio product photograph centered with generous white margin on a completely flat, solid pure white #FFFFFF background.
+- Background MUST be 100% uniform flat solid ${chromaHex} everywhere around the item (no gradients, no vignettes, no shadows, no text, no watermarks, no mannequin parts).`
+    : `Extract ONLY the single primary clothing item, pair of shoes, or fashion accessory${hintText} from this photograph and render it as a crisp luxury e-commerce flat-lay / ghost-mannequin studio product photograph centered with generous margin on a completely flat, solid, unlit ${chromaName} background.
 Strict rules:
 - Completely remove the original background, bed, sheets, floor, carpet, table, walls, hands, body parts, hangers, tags, clutter, and ALL drop shadows or cast shadows.
+- STRICTLY preserve EVERY stripe, check, plaid, print, white/ivory/cream band, collar, cuff, button, zipper, and stitching with crisp exact edges — keep white and light fabrics neutral and NEVER let the ${chromaHex} background tint or spill onto the garment.
 - STRICTLY preserve the garment's true cut, volume, and silhouette — keep baggy/wide-leg trousers wide and loose (do NOT taper or slim them), and keep oversized/boxy or cropped tops/jackets true to their real shape.
-- Smooth out heavy wrinkles naturally while faithfully preserving the exact original color, fabric texture, pattern, prints, logos, buttons, zippers, collar, and stitching.
+- Smooth out heavy wrinkles naturally while faithfully preserving the exact original colors and fabric texture.
 - Show the ENTIRE garment completely inside the frame with nothing cropped at any edge.
-- Uniform pure #FFFFFF white background everywhere around the garment. No text, no watermarks, no mannequin parts.`;
+- Background MUST be 100% uniform flat solid ${chromaHex} everywhere around the garment (no gradients, no vignettes, no shadows, no text, no watermarks, no mannequin parts).`;
 
   const metaPrompt = `Identify the single primary clothing item, footwear, or accessory in this photograph for a digital wardrobe catalog. Respond strictly with valid JSON (no markdown fences):
 {
