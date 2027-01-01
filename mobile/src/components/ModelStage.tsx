@@ -2,10 +2,10 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Defs, Ellipse, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { LIGHT_THEME, RADII, type ThemePalette } from '../constants/theme';
-import { resolveGarmentFit, resolveOutfitLayerOrder } from '../utils/outfitLogic';
+import { resolveGarmentFit } from '../utils/outfitLogic';
 import type { FitAdjust, Garment, GarmentCategory, UserModel } from '../types';
 
 interface ModelStageProps {
@@ -23,8 +23,17 @@ interface ModelStageProps {
   bottomSlot?: React.ReactNode;
 }
 
+interface FlatLayPlacement {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  zIndex: number;
+  rotateDeg?: number;
+}
+
 export function ModelStage({
-  model,
+  model: _model,
   equipped,
   fitOverrides,
   aiRenderUrl,
@@ -38,11 +47,8 @@ export function ModelStage({
   bottomSlot,
 }: ModelStageProps) {
   const isDark = theme.mode === 'dark';
-  const stageW = Math.round((stageHeight * 3) / 4);
-  const lm = model.landmarks;
-  const sw = lm.shoulderWidthRatio * stageW;
-  const torsoH = (lm.waistY - lm.shoulderY) * stageHeight;
-  const legsH = (lm.ankleY - lm.waistY) * stageHeight;
+  const stageW = Math.round((stageHeight * 3.1) / 4);
+  const cx = stageW * 0.5;
 
   const activePieces: Garment[] = [
     equipped.outerwear,
@@ -53,159 +59,190 @@ export function ModelStage({
     equipped.accessory,
   ].filter((g): g is Garment => Boolean(g));
 
-  const getStyle = (g: Garment) => {
+  const hasOuter = Boolean(equipped.outerwear);
+  const hasTop = Boolean(equipped.top);
+  const hasDress = Boolean(equipped.dress);
+  const hasBottom = Boolean(equipped.bottom);
+  const hasHeadwear = Boolean(equipped.headwear);
+  const hasFootwear = Boolean(equipped.footwear);
+  const hasBothUpper = hasOuter && hasTop;
+  const hasAnyUpper = hasOuter || hasTop || hasDress;
+
+  // Concept 1 — Editorial Flat-Lay Canvas (clothes styled cleanly together, zero human overlay!)
+  // Automatically offsets Outerwear + Inner Top gently side-by-side when both are equipped so
+  // closed jackets never obscure shirts underneath, while preserving baggy/wide-leg proportions.
+  const getFlatLayStyle = (g: Garment): FlatLayPlacement => {
     const fit = resolveGarmentFit(g, equipped, fitOverrides);
-    const cx = lm.centerX * stageW + fit.offsetX * stageW;
-    const scale = fit.scale;
+    const s = fit.scale;
+    const dx = fit.offsetX * stageW;
+    const dy = fit.offsetY * stageHeight;
+    const topShift = hasHeadwear ? stageHeight * 0.08 : 0;
 
     if (g.category === 'headwear') {
-      const w = sw * 0.56 * scale;
+      const w = stageW * 0.27 * s;
+      const h = stageHeight * 0.13 * s;
       return {
         width: w,
-        height: w * 0.72,
-        left: cx - w / 2,
-        top: lm.headTopY * stageHeight - w * 0.42 + fit.offsetY * stageHeight,
+        height: h,
+        left: cx - w / 2 + dx,
+        top: stageHeight * 0.02 + dy,
+        zIndex: 6,
       };
     }
+
+    if (g.category === 'dress') {
+      const wMult = fit.isBaggyOrWide ? 0.66 : fit.silhouette === 'fitted' ? 0.52 : 0.58;
+      const hMult = fit.lengthStyle === 'cropped' ? 0.54 : fit.lengthStyle === 'long' ? 0.72 : 0.64;
+      const w = stageW * wMult * s;
+      const h = stageHeight * hMult * s;
+      const leftOffset = hasOuter ? stageW * 0.12 : 0;
+      return {
+        width: w,
+        height: h,
+        left: cx - w / 2 + leftOffset + dx,
+        top: stageHeight * 0.08 + topShift + dy,
+        zIndex: 2,
+        rotateDeg: hasOuter ? 1.5 : 0,
+      };
+    }
+
     if (g.category === 'outerwear') {
       const volMult =
         fit.silhouette === 'baggy' || fit.silhouette === 'oversized'
-          ? 1.15
-          : fit.silhouette === 'relaxed'
-            ? 1.05
-            : fit.silhouette === 'fitted'
-              ? 0.9
-              : 1.0;
-      const baseW = fit.isLongCoat ? 2.15 : fit.isBlazer ? 1.88 : 1.94;
-      const w = sw * baseW * volMult * scale;
+          ? 1.08
+          : fit.silhouette === 'fitted'
+            ? 0.92
+            : 1.0;
+      const baseW = hasBothUpper || hasDress ? 0.54 : 0.60;
       const baseH = fit.isLongCoat
-        ? (lm.ankleY - lm.shoulderY) * stageHeight * 0.98
+        ? 0.54
         : fit.silhouette === 'cropped'
-          ? torsoH * 1.42
+          ? 0.36
           : fit.isBlazer
-            ? torsoH * 1.98
-            : torsoH * (fit.isBaggyOrWide ? 1.78 : 1.66);
-      const h = baseH * scale;
+            ? 0.44
+            : 0.42;
+      const w = stageW * baseW * volMult * s;
+      const h = stageHeight * baseH * s;
+      // Gently offset left when layered with an inner top/dress so both pieces stay visible
+      const xOffset = hasBothUpper || hasDress ? -stageW * 0.13 : 0;
+      const baseTop = hasBottom ? stageHeight * 0.05 : stageHeight * 0.16;
       return {
         width: w,
         height: h,
-        left: cx - w / 2,
-        top: lm.shoulderY * stageHeight - stageHeight * 0.118 + fit.offsetY * stageHeight,
+        left: cx - w / 2 + xOffset + dx,
+        top: baseTop + topShift + dy,
+        zIndex: 4,
+        rotateDeg: hasBothUpper || hasDress ? -2.2 : 0,
       };
     }
-    if (g.category === 'dress') {
-      const w = sw * (fit.isBaggyOrWide ? 2.08 : fit.silhouette === 'fitted' ? 1.56 : 1.78) * scale;
-      const lenRatio = fit.lengthStyle === 'cropped' ? 0.68 : fit.lengthStyle === 'long' ? 0.96 : 0.84;
-      const h = (lm.ankleY - lm.shoulderY) * stageHeight * lenRatio * scale;
-      return {
-        width: w,
-        height: h,
-        left: cx - w / 2,
-        top: lm.shoulderY * stageHeight - stageHeight * 0.095 + fit.offsetY * stageHeight,
-      };
-    }
+
     if (g.category === 'top') {
-      const baseMult =
+      const volMult =
         fit.silhouette === 'baggy' || fit.silhouette === 'oversized'
-          ? equipped.outerwear
-            ? 1.32
-            : 1.94
-          : fit.silhouette === 'relaxed'
-            ? equipped.outerwear
-              ? 1.24
-              : 1.72
-            : fit.silhouette === 'fitted'
-              ? equipped.outerwear
-                ? 1.12
-                : 1.46
-              : equipped.outerwear
-                ? 1.18
-                : 1.62;
-      const w = sw * baseMult * scale;
-      const hMult =
-        fit.silhouette === 'cropped'
-          ? 1.18
-          : fit.tuck
-            ? 1.42
-            : fit.isBaggyOrWide
-              ? 1.82
-              : 1.62;
-      const h = torsoH * hMult * scale;
+          ? 1.08
+          : fit.silhouette === 'fitted'
+            ? 0.92
+            : 1.0;
+      const baseW = hasBothUpper ? 0.46 : 0.56;
+      const baseH = fit.silhouette === 'cropped' ? 0.31 : hasBothUpper ? 0.37 : 0.40;
+      const w = stageW * baseW * volMult * s;
+      const h = stageHeight * baseH * s;
+      const xOffset = hasBothUpper ? stageW * 0.16 : 0;
+      const baseTop = hasBottom
+        ? stageHeight * (hasBothUpper ? 0.09 : 0.07)
+        : stageHeight * 0.18;
       return {
         width: w,
         height: h,
-        left: cx - w / 2,
-        top: lm.shoulderY * stageHeight - stageHeight * 0.088 + fit.offsetY * stageHeight,
+        left: cx - w / 2 + xOffset + dx,
+        top: baseTop + topShift + dy,
+        zIndex: 3,
+        rotateDeg: hasBothUpper ? 2.2 : 0,
       };
     }
+
     if (g.category === 'bottom') {
-      if (fit.isShorts) {
-        const w = sw * (fit.isBaggyOrWide ? 1.84 : 1.56) * scale;
-        const h = legsH * 0.62 * scale;
-        return {
-          width: w,
-          height: h,
-          left: cx - w / 2,
-          top: lm.waistY * stageHeight - stageHeight * 0.075 + fit.offsetY * stageHeight,
-        };
-      }
-      if (fit.isSkirt) {
-        const w = sw * (fit.isBaggyOrWide ? 1.88 : 1.62) * scale;
-        const h = legsH * (fit.lengthStyle === 'long' ? 1.12 : fit.lengthStyle === 'cropped' ? 0.68 : 0.98) * scale;
-        return {
-          width: w,
-          height: h,
-          left: cx - w / 2,
-          top: lm.waistY * stageHeight - stageHeight * 0.082 + fit.offsetY * stageHeight,
-        };
-      }
-      const wMult =
-        fit.silhouette === 'baggy'
-          ? 2.18
+      const wMult = fit.isShorts
+        ? fit.isBaggyOrWide
+          ? 0.54
+          : 0.46
+        : fit.silhouette === 'baggy'
+          ? 0.58
           : fit.silhouette === 'wide-leg' || fit.silhouette === 'oversized'
-            ? 2.02
-            : fit.silhouette === 'relaxed'
-              ? 1.78
-              : fit.silhouette === 'fitted'
-                ? 1.48
-                : 1.66;
-      const hMult =
-        fit.lengthStyle === 'full-puddle' || fit.silhouette === 'baggy'
-          ? 1.38
-          : fit.silhouette === 'wide-leg'
-            ? 1.34
-            : fit.lengthStyle === 'cropped'
-              ? 1.16
-              : 1.28;
-      const w = sw * wMult * scale;
-      const h = legsH * hMult * scale;
+            ? 0.54
+            : fit.silhouette === 'fitted'
+              ? 0.42
+              : 0.48;
+      const hMult = fit.isShorts
+        ? 0.28
+        : fit.isSkirt
+          ? fit.lengthStyle === 'long'
+            ? 0.44
+            : 0.34
+          : 0.44;
+      const w = stageW * wMult * s;
+      const h = stageHeight * hMult * s;
+      // Tuck smoothly beneath upper garment waist without overlapping faces/models
+      const baseTop = hasAnyUpper
+        ? stageHeight * (hasFootwear ? 0.40 : 0.44)
+        : stageHeight * 0.18;
       return {
         width: w,
         height: h,
-        left: cx - w / 2,
-        top: lm.waistY * stageHeight - stageHeight * 0.086 + fit.offsetY * stageHeight,
+        left: cx - w / 2 + dx,
+        top: baseTop + topShift * 0.45 + dy,
+        zIndex: 2,
       };
     }
+
     if (g.category === 'footwear') {
-      const w = sw * 0.96 * scale;
+      const w = stageW * 0.36 * s;
+      const h = stageHeight * 0.15 * s;
+      const baseTop =
+        hasBottom || hasDress
+          ? stageHeight * 0.81
+          : hasAnyUpper
+            ? stageHeight * 0.62
+            : stageHeight * 0.40;
       return {
         width: w,
-        height: w * 0.72,
-        left: cx - w / 2,
-        top: lm.ankleY * stageHeight - w * 0.36 + fit.offsetY * stageHeight,
+        height: h,
+        left: cx - w / 2 + dx,
+        top: Math.min(stageHeight - h - 6, baseTop + dy),
+        zIndex: 5,
       };
     }
-    const w = sw * 0.74 * scale;
+
+    // Accessory / Bag floated cleanly off to the lower-right editorial flank
+    const w = stageW * 0.30 * s;
+    const h = stageHeight * 0.22 * s;
     return {
       width: w,
-      height: w * 1.1,
-      left: cx - w / 2 + sw * 0.78,
-      top: lm.waistY * stageHeight - w * 0.12 + fit.offsetY * stageHeight,
+      height: h,
+      left: Math.min(stageW - w - 4, cx + stageW * 0.20 + dx),
+      top: stageHeight * 0.52 + dy,
+      zIndex: 6,
+      rotateDeg: 3,
     };
   };
 
-  const layerOrder = resolveOutfitLayerOrder(equipped, fitOverrides);
-  const footCenterY = Math.min(stageHeight - 10, lm.ankleY * stageHeight + stageHeight * 0.045);
+  // Render order bottom -> top so zIndex and stacking are crisp across iOS/Android
+  const flatLayOrder: GarmentCategory[] = [
+    'bottom',
+    'dress',
+    'top',
+    'outerwear',
+    'footwear',
+    'headwear',
+    'accessory',
+  ];
+
+  // Live color palette swatch dots from equipped garments (subtle editorial touch)
+  const paletteDots = activePieces
+    .map((g) => g.colorHex)
+    .filter((hex): hex is string => Boolean(hex && /^#[0-9a-fA-F]{6}$/.test(hex)))
+    .filter((hex, i, arr) => arr.indexOf(hex) === i)
+    .slice(0, 4);
 
   return (
     <View
@@ -217,47 +254,36 @@ export function ModelStage({
         },
       ]}
     >
-      {/* 3D Architectural Infinity-Cove Studio Backdrop (Wall -> Horizon Floor + Spotlight) */}
+      {/* Seamless Warm Alabaster / Obsidian Studio Backdrop */}
       {fullBleed && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
           <LinearGradient
             colors={[theme.studioTop, theme.studioMid, theme.studioFloor]}
-            locations={[0, 0.72, 1]}
+            locations={[0, 0.76, 1]}
             style={StyleSheet.absoluteFill}
           />
           <Svg width="100%" height="100%" viewBox="0 0 400 560" preserveAspectRatio="xMidYMid slice">
             <Defs>
-              {/* Soft Overhead Studio Spotlight Cone */}
-              <RadialGradient id="studioSpot" cx="50%" cy="38%" rx="54%" ry="52%">
+              <RadialGradient id="studioSpot" cx="50%" cy="44%" rx="58%" ry="52%">
                 <Stop
                   offset="0%"
                   stopColor={isDark ? '#F3EFE6' : '#FFFFFF'}
-                  stopOpacity={isDark ? '0.16' : '0.72'}
+                  stopOpacity={isDark ? '0.13' : '0.78'}
                 />
                 <Stop
-                  offset="55%"
+                  offset="58%"
                   stopColor={isDark ? '#CFCAC0' : '#F6F4F0'}
-                  stopOpacity={isDark ? '0.05' : '0.24'}
+                  stopOpacity={isDark ? '0.04' : '0.28'}
                 />
                 <Stop offset="100%" stopColor={theme.studioMid} stopOpacity="0" />
               </RadialGradient>
-              {/* Subtle Floor Horizon Reflection */}
-              <RadialGradient id="floorGlow" cx="50%" cy="88%" rx="62%" ry="18%">
-                <Stop
-                  offset="0%"
-                  stopColor={isDark ? '#FFFFFF' : '#FFFFFF'}
-                  stopOpacity={isDark ? '0.08' : '0.45'}
-                />
-                <Stop offset="100%" stopColor={theme.studioFloor} stopOpacity="0" />
-              </RadialGradient>
             </Defs>
             <Rect x="0" y="0" width="400" height="560" fill="url(#studioSpot)" />
-            <Rect x="0" y="380" width="400" height="180" fill="url(#floorGlow)" />
           </Svg>
         </View>
       )}
 
-      {/* Subtle Realistic / Live Status Chip (top-left below header) */}
+      {/* Top-Left Status Chip (AI Render badge OR subtle Flat-Lay palette dots) */}
       {fullBleed && showAiRender && aiRenderUrl ? (
         <View style={[styles.badgeWrap, { top: topInset + 8, borderColor: theme.glassBorder }]} pointerEvents="none">
           <BlurView intensity={45} tint={theme.blurTint} style={[styles.badgeBlur, { backgroundColor: theme.glass }]}>
@@ -267,9 +293,28 @@ export function ModelStage({
             </Text>
           </BlurView>
         </View>
+      ) : fullBleed && paletteDots.length > 0 ? (
+        <View style={[styles.badgeWrap, { top: topInset + 8, borderColor: theme.glassBorder }]} pointerEvents="none">
+          <BlurView intensity={45} tint={theme.blurTint} style={[styles.badgeBlur, { backgroundColor: theme.glass }]}>
+            <View style={styles.swatchRow}>
+              {paletteDots.map((hex) => (
+                <View
+                  key={hex}
+                  style={[
+                    styles.swatchDot,
+                    { backgroundColor: hex, borderColor: isDark ? 'rgba(255,255,255,0.22)' : 'rgba(20,20,19,0.14)' },
+                  ]}
+                />
+              ))}
+            </View>
+            <Text style={[styles.badgeText, { color: theme.inkSecondary }]}>
+              {activePieces.length} {activePieces.length === 1 ? 'piece' : 'pieces'}
+            </Text>
+          </BlurView>
+        </View>
       ) : null}
 
-      {/* Right-Edge Vertical Worn-Piece Dock (Concept B1 / Concept A signature) */}
+      {/* Right-Edge Vertical Worn-Piece Dock */}
       {onPressFlank && activePieces.length > 0 && (
         <View style={[styles.rightDock, { top: topInset + Math.round(stageHeight * 0.2) }]}>
           {activePieces.slice(0, 4).map((g) => (
@@ -292,7 +337,12 @@ export function ModelStage({
               >
                 <BlurView intensity={52} tint={theme.blurTint} style={styles.dockBlur}>
                   <Image source={{ uri: g.cutoutUrl }} style={styles.dockImg} resizeMode="contain" />
-                  <View style={[styles.tuneDot, { backgroundColor: isDark ? 'rgba(243,239,230,0.88)' : 'rgba(20,20,19,0.78)' }]}>
+                  <View
+                    style={[
+                      styles.tuneDot,
+                      { backgroundColor: isDark ? 'rgba(243,239,230,0.88)' : 'rgba(20,20,19,0.78)' },
+                    ]}
+                  >
                     <Ionicons name="options-outline" size={8} color={isDark ? '#121211' : '#FFFFFF'} />
                   </View>
                 </BlurView>
@@ -302,75 +352,49 @@ export function ModelStage({
         </View>
       )}
 
-      {/* Grounded 3D Studio Model Canvas */}
+      {/* Main Stage: Either Concept 1 Clothes-Only Flat-Lay OR Photorealistic AI Try-On Render */}
       <View style={[styles.canvas, { width: stageW, height: stageHeight, marginTop: topInset }]}>
-        {/* Grounded 3D Elliptical Contact Shadow beneath Avatar's Feet */}
-        {fullBleed && !showAiRender && (
-          <View
-            style={[
-              styles.floorShadowWrap,
-              {
-                top: footCenterY - 14,
-                left: lm.centerX * stageW - sw * 0.72,
-                width: sw * 1.44,
-                height: 28,
-              },
-            ]}
-            pointerEvents="none"
-          >
-            <Svg width="100%" height="100%" viewBox="0 0 160 36">
-              <Defs>
-                <RadialGradient id="contactShadow" cx="50%" cy="50%" rx="50%" ry="50%">
-                  <Stop offset="0%" stopColor="#000000" stopOpacity={isDark ? '0.62' : '0.26'} />
-                  <Stop offset="55%" stopColor="#000000" stopOpacity={isDark ? '0.28' : '0.11'} />
-                  <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
-                </RadialGradient>
-              </Defs>
-              <Ellipse cx="80" cy="18" rx="76" ry="15" fill="url(#contactShadow)" />
-            </Svg>
-          </View>
-        )}
-
-        <Image source={{ uri: model.photoUrl }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-
-        {/* Subtle Edge-Feather Blend on Studio Photos so They Melt Into 3D Studio Space */}
-        {fullBleed && !showAiRender && !isDark && (
-          <>
-            <LinearGradient
-              colors={[theme.studioMid, 'rgba(243,240,234,0)']}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.edgeFeatherLeft}
-              pointerEvents="none"
-            />
-            <LinearGradient
-              colors={['rgba(243,240,234,0)', theme.studioMid]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.edgeFeatherRight}
-              pointerEvents="none"
-            />
-          </>
-        )}
-
-        {!showAiRender &&
-          layerOrder.map((cat) => {
-            const g = equipped[cat];
-            if (!g?.cutoutUrl) return null;
-            const pos = getStyle(g);
-            return (
-              <Animated.Image
-                key={`${cat}-${g.id}`}
-                source={{ uri: g.cutoutUrl }}
-                resizeMode="contain"
-                entering={FadeIn.duration(220)}
-                exiting={FadeOut.duration(160)}
-                style={[styles.garmentLayer, pos]}
-              />
-            );
-          })}
-
-        {showAiRender && aiRenderUrl ? (
+        {!showAiRender ? (
+          activePieces.length === 0 ? (
+            <View style={styles.emptyFlatLay}>
+              <View style={[styles.emptyIconCircle, { backgroundColor: theme.glass, borderColor: theme.glassBorder }]}>
+                <Ionicons name="shirt-outline" size={26} color={theme.inkMuted} />
+              </View>
+              <Text style={[styles.emptyTitle, { color: theme.ink }]}>Style your look</Text>
+              <Text style={[styles.emptySub, { color: theme.inkMuted }]}>
+                Tap pieces below to build an outfit flat-lay
+              </Text>
+            </View>
+          ) : (
+            flatLayOrder.map((cat) => {
+              const g = equipped[cat];
+              if (!g?.cutoutUrl) return null;
+              const pos = getFlatLayStyle(g);
+              return (
+                <Animated.View
+                  key={`flat-${cat}-${g.id}`}
+                  entering={FadeIn.duration(220)}
+                  exiting={FadeOut.duration(150)}
+                  pointerEvents="none"
+                  style={[
+                    styles.flatLayPieceWrap,
+                    {
+                      width: pos.width,
+                      height: pos.height,
+                      left: pos.left,
+                      top: pos.top,
+                      zIndex: pos.zIndex,
+                      shadowOpacity: isDark ? 0.45 : 0.14,
+                      transform: pos.rotateDeg ? [{ rotate: `${pos.rotateDeg}deg` }] : undefined,
+                    },
+                  ]}
+                >
+                  <Image source={{ uri: g.cutoutUrl }} style={styles.flatLayImg} resizeMode="contain" />
+                </Animated.View>
+              );
+            })
+          )
+        ) : aiRenderUrl ? (
           <Animated.View
             entering={FadeIn.duration(280)}
             style={[StyleSheet.absoluteFill, { backgroundColor: theme.studioMid }]}
@@ -404,26 +428,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  floorShadowWrap: {
+  flatLayPieceWrap: {
     position: 'absolute',
-    zIndex: 0,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 16,
+    elevation: 6,
   },
-  edgeFeatherLeft: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 26,
+  flatLayImg: {
+    width: '100%',
+    height: '100%',
   },
-  edgeFeatherRight: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: 26,
+  emptyFlatLay: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    gap: 8,
   },
-  garmentLayer: {
-    position: 'absolute',
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  emptySub: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 18,
   },
   badgeWrap: {
     position: 'absolute',
@@ -436,7 +475,7 @@ const styles = StyleSheet.create({
   badgeBlur: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 7,
     paddingHorizontal: 11,
     paddingVertical: 6,
   },
@@ -444,6 +483,17 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  swatchDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 0.75,
   },
   badgeText: {
     fontSize: 10.5,

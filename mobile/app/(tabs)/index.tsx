@@ -441,7 +441,7 @@ export default function FittingScreen() {
                   <Ionicons name={showAiRender ? 'refresh' : 'sparkles'} size={14} color={theme.ctaText} />
                 )}
                 <Text style={[styles.primaryCtaText, { color: theme.ctaText }]}>
-                  {aiLoading ? 'Rendering…' : showAiRender ? 'Re-render AI' : 'AI Try-On'}
+                  {aiLoading ? 'Rendering…' : showAiRender ? 'Re-render AI' : 'Try On My Model'}
                 </Text>
               </Pressable>
 
@@ -452,7 +452,7 @@ export default function FittingScreen() {
                     onPress={() => setPreferLiveOverlay((v) => !v)}
                   >
                     <Text style={[styles.miniPillText, { color: theme.ink }]}>
-                      {showAiRender ? 'Live' : 'AI'}
+                      {showAiRender ? 'Flat-Lay' : 'On Me'}
                     </Text>
                   </Pressable>
                   <Pressable
